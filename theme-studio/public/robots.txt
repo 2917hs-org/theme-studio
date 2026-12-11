@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://2917hs-org.github.io/theme-studio/sitemap.xml
+Sitemap: https://tintcode.com/sitemap.xml
