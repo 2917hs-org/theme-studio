@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://tintcode.com/sitemap.xml
+Sitemap: https://www.tintcode.com/sitemap.xml

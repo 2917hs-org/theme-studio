@@ -128,7 +128,7 @@ void fetchIconBytes();
 // clean rather than a placeholder-looking value like the old
 // "theme-studio-local".
 const PUBLISHER = 'vscode-theme-studio';
-const HOMEPAGE = 'https://tintcode.com/';
+const HOMEPAGE = 'https://www.tintcode.com/';
 const REPOSITORY = 'https://github.com/2917hs-org/theme-studio';
 
 function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Uint8Array | null, pairedIconTheme?: PairedIconTheme | null): Blob {
