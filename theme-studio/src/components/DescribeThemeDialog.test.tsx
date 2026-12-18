@@ -18,15 +18,16 @@ vi.mock('../textmate/previewTokenize', () => ({
 const language = LANGUAGES[0]
 const sampleCode = language.generate(1)
 
-function Harness({ onApplied, onClose = () => {}, willReplaceTheme = false, code = sampleCode, lang = language }: { onApplied?: (m: string) => void; onClose?: () => void; willReplaceTheme?: boolean; code?: string; lang?: typeof language }) {
-  const { assignmentsFor, chromeFor, mode } = useAssignments()
+function Harness({ onApplied, onClose = () => {}, code = sampleCode, lang = language }: { onApplied?: (m: string) => void; onClose?: () => void; code?: string; lang?: typeof language }) {
+  const { assignmentsFor, chromeFor, mode, setColor } = useAssignments()
   return (
     <div>
+      <button onClick={() => setColor('type', '#abcdef', 'dark')}>seed dark</button>
       <div data-testid="count">{assignmentsFor(mode).size}</div>
       <div data-testid="mode">{mode}</div>
       <div data-testid="bg">{chromeFor(mode).background ?? ''}</div>
       <div data-testid="assigned">{JSON.stringify([...assignmentsFor(mode)].sort())}</div>
-      <DescribeThemeDialog onClose={onClose} onApplied={onApplied} willReplaceTheme={willReplaceTheme} language={lang} code={code} />
+      <DescribeThemeDialog onClose={onClose} onApplied={onApplied} language={lang} code={code} />
     </div>
   )
 }
@@ -172,13 +173,19 @@ describe('DescribeThemeDialog', () => {
     expect(screen.queryAllByRole('radio')).toHaveLength(0)
   })
 
-  it('warns before replacing an existing theme', async () => {
+  it('warns before replacing an existing theme of the same mode, but not the other one', async () => {
     const user = userEvent.setup()
-    renderDialog({ willReplaceTheme: true })
-    expect(screen.queryByText(/Replaces your current theme/)).not.toBeInTheDocument()
+    renderDialog()
+    await user.click(screen.getByText('seed dark'))
+    expect(screen.queryByText(/Replaces your current/)).not.toBeInTheDocument()
     await user.type(input(), 'dark theme')
     await options()
-    expect(screen.getByText(/Replaces your current theme/)).toBeInTheDocument()
+    expect(screen.getByText('Replaces your current dark theme.')).toBeInTheDocument()
+
+    await user.clear(input())
+    await user.type(input(), 'light theme')
+    await waitFor(() => expect(screen.queryByText(/Replaces your current/)).not.toBeInTheDocument())
+    expect(await options()).toHaveLength(3)
   })
 
   it('closes on Escape', async () => {

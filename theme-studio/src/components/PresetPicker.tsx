@@ -46,13 +46,13 @@ interface PresetPickerProps {
 }
 
 export function PresetPicker({ onImported, onApplied, language, code }: PresetPickerProps) {
-  const { chromeFor, assignmentsFor, importTheme } = useAssignments();
+  const { hasThemeIn, importTheme } = useAssignments();
   // Which dialog tab to land on — null means the dialog is closed. Two
   // separate buttons below drive this so "Search Marketplace" is its own
   // visible entry point rather than hidden behind "Import theme" first.
   const [importTab, setImportTab] = useState<ImportTab | null>(null);
   // The preset waiting on confirmation because it would overwrite an
-  // existing theme (see wouldOverwrite) — a real modal instead of a timed
+  // existing theme of the same mode — a real modal instead of a timed
   // "click again" state. That pattern looked like the button just didn't
   // work if you clicked a beat too slowly (glanced away, the row reflowed,
   // whatever) and the window quietly expired with no feedback at all.
@@ -63,10 +63,8 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
     // ~20 authored colors fan out into ~160 real scope assignments, the
     // same "small palette, many scopes" shape a published theme has.
     const next = expandPalette(preset);
-    // Only one theme is ever in progress at a time — applying a preset
-    // replaces the whole theme-in-progress (both modes), the same as
-    // importing or forking a Marketplace theme, rather than merging into
-    // whatever was already there.
+    // Replaces only the preset's own mode, so a dark and a light preset can
+    // be picked one after the other and exported as a pair.
     importTheme({
       name: preset.name,
       variants: [{ mode: preset.mode, chrome: { background: preset.background, foreground: preset.text }, assignments: next }],
@@ -75,19 +73,8 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
     track('preset_applied', { preset: preset.id });
   }
 
-  // Applying a preset replaces the entire theme-in-progress, not just the
-  // preset's own mode — so "is there anything to lose" means either mode
-  // already has something, the same test the Marketplace/Gallery import
-  // flows use.
-  function wouldOverwrite(): boolean {
-    return (['dark', 'light'] as const).some((m) => {
-      const c = chromeFor(m);
-      return assignmentsFor(m).size > 0 || Boolean(c.background) || Boolean(c.foreground);
-    });
-  }
-
   function handlePresetClick(preset: ThemePreset) {
-    if (wouldOverwrite()) {
+    if (hasThemeIn(preset.mode)) {
       setPendingPreset(preset);
       return;
     }
@@ -200,7 +187,6 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
         <DescribeThemeDialog
           onClose={() => setDescribeOpen(false)}
           onApplied={(message) => onApplied?.(message)}
-          willReplaceTheme={wouldOverwrite()}
           language={language}
           code={code}
         />
@@ -208,11 +194,11 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
 
       {pendingPreset && (
         <ConfirmDialog
-          title="Replace your current theme?"
+          title={`Replace your ${pendingPreset.mode} theme?`}
           body={
             <>
-              Applying <b>{pendingPreset.name}</b> replaces every color assignment and background you've set — for{' '}
-              <b>both dark and light</b> — with this preset's colors. This can't be undone.
+              Applying <b>{pendingPreset.name}</b> replaces every color and background in your{' '}
+              <b>{pendingPreset.mode}</b> theme. This can't be undone.
             </>
           }
           confirmLabel="Apply preset"

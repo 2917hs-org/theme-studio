@@ -61,8 +61,14 @@ function marketplaceResult(overrides: Partial<MarketplaceThemeResult> = {}): Mar
 // dialog under test ever mounts — real usage always has some other panel
 // (ColorPicker, PresetPicker, ...) that could have put work in progress there.
 function SeedButton() {
-  const { setColor } = useAssignments()
-  return <button onClick={() => setColor('type', '#abcdef', 'dark')}>Seed existing work</button>
+  const { setColor, assignmentsFor } = useAssignments()
+  return (
+    <>
+      <button onClick={() => setColor('type', '#abcdef', 'dark')}>Seed existing work</button>
+      <button onClick={() => setColor('type', '#abcdef', 'light')}>Seed light work</button>
+      <div data-testid="light-count">{assignmentsFor('light').size}</div>
+    </>
+  )
 }
 
 function setup(props: { initialTab?: ImportTab; seedExisting?: boolean } = {}) {
@@ -112,13 +118,25 @@ describe('ImportThemeDialog — upload tab', () => {
     await user.upload(input, jsonFile('dracula.json', SAMPLE_THEME))
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Import "Dracula Official"?' })
-    expect(within(dialog).getByText(/replaces all of your current color assignments/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/replaces every color and background/)).toBeInTheDocument()
     expect(onImported).not.toHaveBeenCalled()
 
     await user.click(within(dialog).getByRole('button', { name: 'Import & replace' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(onImported).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('imports a dark theme next to existing light work without asking or clearing it', async () => {
+    const user = userEvent.setup()
+    const { onImported } = setup({ seedExisting: true })
+    await user.click(screen.getByRole('button', { name: 'Seed light work' }))
+
+    await user.upload(screen.getByLabelText('Choose a VS Code theme file'), jsonFile('dracula.json', SAMPLE_THEME))
+
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('light-count')).toHaveTextContent('1')
   })
 
   it('closes on Escape', async () => {

@@ -14,6 +14,7 @@ import { track } from '../analytics/track';
 import { CheckCircleIcon, CopyIcon, ExportIcon } from './icons';
 
 const MODES: ThemeMode[] = ['dark', 'light'];
+const MODE_LABEL: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light' };
 
 export function ExportPanel() {
   const {
@@ -25,6 +26,8 @@ export function ExportPanel() {
     themeNameAutoTracked,
     setThemeNameAutoTracked,
     productThemeName,
+    productThemeNameFor,
+    hasThemeIn,
     pairedIconTheme,
   } = useAssignments();
   const [justExported, setJustExported] = useState(false);
@@ -56,14 +59,7 @@ export function ExportPanel() {
   // one isn't currently active. A mode with no scope colors and no
   // background/foreground override contributes nothing worth shipping, so
   // it's left out rather than exported as an untouched default.
-  const modesToExport = useMemo(
-    () =>
-      MODES.filter((m) => {
-        const c = chromeFor(m);
-        return assignmentsFor(m).size > 0 || Boolean(c.background || c.foreground);
-      }),
-    [assignmentsFor, chromeFor],
-  );
+  const modesToExport = useMemo(() => MODES.filter(hasThemeIn), [hasThemeIn]);
   // Falls back to the active mode alone only if neither has anything yet —
   // canExport below already keeps the export buttons disabled in that case.
   const exportModes = modesToExport.length > 0 ? modesToExport : [mode];
@@ -89,13 +85,33 @@ export function ExportPanel() {
   // freshly-emptied `themeName` against that stale value, find a mismatch,
   // and skip the fill — the box just stayed blank from then on. A real
   // boolean flag that resetAll can set directly has no such staleness.
-  const autoThemeName = composeAutoThemeName(productThemeName, pairedIconTheme, modeSuffix);
+  //
+  // Single-file formats ship only the mode on screen, so there the name
+  // follows that one theme — otherwise a pair's dark and light files would
+  // both be named after the pair and overwrite each other.
+  const singleFile = isSingleFileFormat(format);
+  const autoThemeName =
+    singleFile && modesToExport.length > 1
+      ? composeAutoThemeName(productThemeNameFor(mode), pairedIconTheme, mode)
+      : composeAutoThemeName(productThemeName, pairedIconTheme, modeSuffix);
+  // Remembers the last name it filled so that React's dev-mode double run of
+  // mount effects can't fill it again over the name a shared link just set.
+  const lastAutoFilledRef = useRef<string | null>(null);
   useEffect(() => {
-    if (themeNameAutoTracked) setThemeName(autoThemeName);
+    if (!themeNameAutoTracked) {
+      lastAutoFilledRef.current = null; // so Reset fills the box again after a typed name
+      return;
+    }
+    if (lastAutoFilledRef.current === autoThemeName) return;
+    lastAutoFilledRef.current = autoThemeName;
+    setThemeName(autoThemeName);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoThemeName, themeNameAutoTracked]);
 
   const trimmedThemeName = themeName.trim();
+  // A typed name covers the pair, so it needs the mode added for the same reason.
+  const singleFileThemeName =
+    !themeNameAutoTracked && modesToExport.length > 1 ? `${trimmedThemeName} ${MODE_LABEL[mode]}` : trimmedThemeName;
 
   // The non-VS Code targets (Windows Terminal, iTerm2, Zed) are single-file,
   // single-mode exports — unlike the VSIX's Dark+Light bundling, there's
@@ -109,13 +125,22 @@ export function ExportPanel() {
   // attribute on a blob: URL when the click that triggers it runs with no
   // async gap beforehand, so nothing here may sit behind an `await`.
   function buildCurrentVsix(): { blob: Blob; filename: string } {
-    const variants = exportModes.map((m) => ({ mode: m, assignments: assignmentsFor(m), chrome: chromeFor(m) }));
     // The *friendly* label VS Code shows inside the theme itself
     // (package.json displayName, the picker entry) — deliberately separate
     // from the filename above, and still allowed to fall back to the raw
     // product name/'vsts' the way it always has; unlike the filename, nothing
     // requires this to look like a slug.
     const productComponent = (themeNameAutoTracked ? productThemeName : trimmedThemeName) || 'vsts';
+    // A pair of two different themes keeps each one's own name in VS Code's
+    // picker. A typed name, or one theme's own dark and light, falls back to
+    // the builder's "<name> Dark" / "<name> Light".
+    const isMixedPair = exportModes.length > 1 && productThemeNameFor('dark') !== productThemeNameFor('light');
+    const variants = exportModes.map((m) => ({
+      mode: m,
+      assignments: assignmentsFor(m),
+      chrome: chromeFor(m),
+      ...(themeNameAutoTracked && isMixedPair ? { label: productThemeNameFor(m) ?? `Custom ${MODE_LABEL[m]}` } : {}),
+    }));
     const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme);
     // Slugifies the box's *own* text directly, rather than re-deriving a
     // name from productThemeName/pairedIconTheme the way this used to —
@@ -140,7 +165,7 @@ export function ExportPanel() {
         ? (() => {
             const { content, filename: singleFileName } = buildSingleFileExport(
               format,
-              trimmedThemeName,
+              singleFileThemeName,
               mode,
               currentAssignments,
               currentChrome,
@@ -187,7 +212,6 @@ export function ExportPanel() {
     }
   }
 
-  const singleFile = isSingleFileFormat(format);
   const currentModeHasAnyColor = currentAssignments.size > 0 || Boolean(currentChrome.background || currentChrome.foreground);
   const hasColors = singleFile ? currentModeHasAnyColor : modesToExport.length > 0;
   // Blocks export on a blank/whitespace-only name rather than letting
@@ -199,24 +223,29 @@ export function ExportPanel() {
   const canExport = singleFile ? hasColors && hasValidName && singleFileFormatReady : hasColors && hasValidName;
   const formatLabel = EXPORT_FORMATS.find((f) => f.id === format)?.label ?? format;
   const singleFileFilename =
-    singleFile && hasValidName ? buildSingleFileExport(format, trimmedThemeName, mode, currentAssignments, currentChrome).filename : null;
+    singleFile && hasValidName ? buildSingleFileExport(format, singleFileThemeName, mode, currentAssignments, currentChrome).filename : null;
 
-  // Falls back to a "Custom Theme" label rather than leaving this row
-  // blank — nothing was picked from Quick Start/Marketplace/Gallery, but
-  // whatever's been hand-colored is still *a* theme worth naming as such.
-  const displayProductThemeName = productThemeName ?? 'Custom Theme';
+  // Falls back to a "Custom Theme" label rather than leaving a row blank —
+  // nothing was picked from Quick Start/Marketplace/Gallery, but whatever's
+  // been hand-colored is still *a* theme worth naming as such.
+  const themeRows =
+    modesToExport.length > 1
+      ? (singleFile ? [mode] : modesToExport).map((m) => ({ key: `${MODE_LABEL[m]} Theme`, name: productThemeNameFor(m) ?? 'Custom Theme' }))
+      : [{ key: 'Product Theme', name: productThemeName ?? 'Custom Theme' }];
   const iconThemeLabel = pairedIconTheme ? pairedIconTheme.displayName : 'None';
 
   return (
     <>
       <div className="export-theme-summary">
-        <div className="export-theme-summary-row">
-          <span className="export-theme-summary-key">Product Theme</span>
-          <span className="export-theme-summary-sep">:</span>
-          <span className="export-theme-summary-value" title={displayProductThemeName}>
-            {displayProductThemeName}
-          </span>
-        </div>
+        {themeRows.map(({ key, name }) => (
+          <div className="export-theme-summary-row" key={key}>
+            <span className="export-theme-summary-key">{key}</span>
+            <span className="export-theme-summary-sep">:</span>
+            <span className="export-theme-summary-value" title={name}>
+              {name}
+            </span>
+          </div>
+        ))}
         <div className="export-theme-summary-row">
           <span className="export-theme-summary-key">Icon Theme</span>
           <span className="export-theme-summary-sep">:</span>
@@ -286,7 +315,9 @@ export function ExportPanel() {
                 ? 'Give your theme a name to enable export.'
                 : singleFile
                   ? `Exporting ${mode === 'dark' ? 'Dark' : 'Light'} as ${formatLabel} — whatever you've colored so far.`
-                  : `Exporting ${exportModes.map((m) => (m === 'dark' ? 'Dark' : 'Light')).join(' + ')}${exportModes.length > 1 ? ' as one theme' : ''} — whatever you've colored so far.`}
+                  : exportModes.length > 1
+                    ? "Exporting Dark + Light as one extension — VS Code switches between them with your system's dark/light mode."
+                    : `Exporting ${MODE_LABEL[exportModes[0]]} — whatever you've colored so far.`}
         </span>
         {hasValidName && (
           <span className="field-hint export-filename-hint">

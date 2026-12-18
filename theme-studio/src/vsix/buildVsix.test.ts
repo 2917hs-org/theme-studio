@@ -146,6 +146,8 @@ describe('buildVsixBlob', () => {
     expect(pkg.contributes.themes).toEqual([{ label: 'Midnight', uiTheme: 'vs-dark', path: './themes/dark.json' }])
     expect(files['extension/themes/dark.json']).toBeDefined()
     expect(files['extension/themes/light.json']).toBeUndefined()
+    // Following the OS with one theme would swap in a VS Code built-in half the time.
+    expect(pkg.contributes.configurationDefaults).toBeUndefined()
   })
 
   it('bundles both modes as two theme entries in one package when both are provided', async () => {
@@ -156,15 +158,31 @@ describe('buildVsixBlob', () => {
     const files = await unzip(blob)
     const pkg = JSON.parse(strFromU8(files['extension/package.json']))
     expect(pkg.contributes.themes).toEqual([
-      { label: 'Midnight Dark', uiTheme: 'vs-dark', path: './themes/dark.json' },
-      { label: 'Midnight Light', uiTheme: 'vs', path: './themes/light.json' },
+      { id: 'vsts-midnight-dark', label: 'Midnight Dark', uiTheme: 'vs-dark', path: './themes/dark.json' },
+      { id: 'vsts-midnight-light', label: 'Midnight Light', uiTheme: 'vs', path: './themes/light.json' },
     ])
     expect(pkg.description).toContain('Dark + Light')
+    expect(pkg.contributes.configurationDefaults).toEqual({
+      'window.autoDetectColorScheme': true,
+      'workbench.preferredDarkColorTheme': 'vsts-midnight-dark',
+      'workbench.preferredLightColorTheme': 'vsts-midnight-light',
+    })
 
     const darkTheme = JSON.parse(strFromU8(files['extension/themes/dark.json']))
     const lightTheme = JSON.parse(strFromU8(files['extension/themes/light.json']))
     expect(darkTheme.tokenColors.some((t: { scope: string }) => t.scope === 'keyword')).toBe(true)
     expect(darkTheme.colors['editor.background']).not.toBe(lightTheme.colors['editor.background'])
+  })
+
+  it('uses each variant\'s own label when given', async () => {
+    const blob = await buildVsixBlob('Tokyo Night + GitHub Light', [
+      { mode: 'dark', assignments: new Map(), label: 'Tokyo Night' },
+      { mode: 'light', assignments: new Map(), label: 'GitHub Light' },
+    ])
+    const files = await unzip(blob)
+    const pkg = JSON.parse(strFromU8(files['extension/package.json']))
+    expect(pkg.contributes.themes.map((t: { label: string }) => t.label)).toEqual(['Tokyo Night', 'GitHub Light'])
+    expect(JSON.parse(strFromU8(files['extension/themes/light.json'])).name).toBe('GitHub Light')
   })
 
   it('omits extensionPack when no icon theme is paired', async () => {
