@@ -124,31 +124,68 @@ describe('AssignmentsContext', () => {
   })
 
   describe('importTheme', () => {
-    it('replaces both modes wholesale, clearing a mode the incoming theme leaves undefined', () => {
-      const { result } = setup()
-      // Simulate an earlier import that set up both dark and light.
-      act(() => {
-        result.current.setColor('keyword', '#111111', 'dark')
-        result.current.setColor('string', '#222222', 'light')
-        result.current.setChrome('light', { background: '#eeeeee' })
-      })
+    const darkOnly = {
+      name: 'Dark Only Theme',
+      variants: [{ mode: 'dark' as const, chrome: { background: '#000000' }, assignments: new Map([['keyword', '#ff0000']]) }],
+    }
+    const lightOnly = {
+      name: 'Light Only Theme',
+      variants: [{ mode: 'light' as const, chrome: { background: '#ffffff' }, assignments: new Map([['keyword', '#0000ff']]) }],
+    }
 
-      // A second, dark-only theme (the common case — most Marketplace
-      // themes ship one variant) must fully replace the first, not merge
-      // into it — light should end up empty, not keep '#222222'.
+    it('replaces the modes the theme defines wholesale and keeps the other one', () => {
+      const { result } = setup()
       act(() => {
-        result.current.importTheme({
-          name: 'Dark Only Theme',
-          variants: [{ mode: 'dark', chrome: { background: '#000000' }, assignments: new Map([['keyword', '#ff0000']]) }],
-        })
+        result.current.setColor('type', '#111111', 'dark')
+        result.current.importTheme(lightOnly)
       })
+      act(() => result.current.importTheme(darkOnly))
 
       expect(result.current.assignmentsFor('dark')).toEqual(new Map([['keyword', '#ff0000']]))
-      expect(result.current.assignmentsFor('light').size).toBe(0)
-      expect(result.current.chromeFor('dark')).toEqual({ background: '#000000' })
+      expect(result.current.assignmentsFor('light')).toEqual(new Map([['keyword', '#0000ff']]))
+      expect(result.current.chromeFor('light')).toEqual({ background: '#ffffff' })
+      expect(result.current.mode).toBe('dark')
+      expect(result.current.productThemeNameFor('dark')).toBe('Dark Only Theme')
+      expect(result.current.productThemeNameFor('light')).toBe('Light Only Theme')
+      expect(result.current.productThemeName).toBe('Dark Only Theme + Light Only Theme')
+    })
+
+    it('replaceAll also clears a mode the theme leaves undefined', () => {
+      const { result } = setup()
+      act(() => result.current.importTheme(lightOnly))
+      act(() => result.current.importTheme(darkOnly, { replaceAll: true }))
+      expect(result.current.hasThemeIn('light')).toBe(false)
       expect(result.current.chromeFor('light')).toEqual({})
       expect(result.current.productThemeName).toBe('Dark Only Theme')
-      expect(result.current.mode).toBe('dark')
+    })
+
+    it('removeTheme empties one slot and shows the one that is left', () => {
+      const { result } = setup()
+      act(() => result.current.importTheme(lightOnly))
+      act(() => result.current.importTheme(darkOnly))
+      act(() => result.current.removeTheme('dark'))
+      expect(result.current.hasThemeIn('dark')).toBe(false)
+      expect(result.current.hasThemeIn('light')).toBe(true)
+      expect(result.current.mode).toBe('light')
+      expect(result.current.productThemeName).toBe('Light Only Theme')
+    })
+
+    it('keeps both theme names, and the auto-filled name, across a reload', () => {
+      vi.useFakeTimers()
+      const { result, unmount } = setup()
+      act(() => result.current.importTheme(lightOnly))
+      act(() => {
+        result.current.importTheme(darkOnly)
+        result.current.setThemeName('vsts-auto-filled')
+      })
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+      unmount()
+      const reloaded = setup().result
+      vi.useRealTimers()
+      expect(reloaded.current.productThemeName).toBe('Dark Only Theme + Light Only Theme')
+      expect(reloaded.current.themeNameAutoTracked).toBe(true)
     })
 
     it('clears recent colors — the picker should not show swatches from a theme that was just replaced', () => {

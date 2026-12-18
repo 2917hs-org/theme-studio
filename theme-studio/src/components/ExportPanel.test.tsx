@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AssignmentsProvider } from '../store/AssignmentsContext'
 import { useAssignments } from '../store/useAssignments'
 import { ExportPanel } from './ExportPanel'
@@ -30,11 +30,11 @@ function Harness() {
   )
 }
 
-function renderPanel() {
+function renderPanel(onSelectIconTheme = () => {}) {
   return render(
     <AssignmentsProvider>
       <Harness />
-      <ExportPanel />
+      <ExportPanel onSelectIconTheme={onSelectIconTheme} />
     </AssignmentsProvider>,
   )
 }
@@ -184,5 +184,31 @@ describe('ExportPanel name validation and filename alignment', () => {
     // the box's *slugified* form, never its literal casing/spacing.
     expect(nameInput().value).toBe('My Own Name')
     expect(filenamePreview()?.textContent).toBe('my-own-name.vsix')
+  })
+})
+
+describe('ExportPanel icon theme links', () => {
+  it('offers Select while none is chosen', async () => {
+    const user = userEvent.setup()
+    const onSelectIconTheme = vi.fn()
+    renderPanel(onSelectIconTheme)
+    await user.click(screen.getByRole('button', { name: 'Select an icon theme' }))
+    expect(onSelectIconTheme).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Remove icon theme' })).not.toBeInTheDocument()
+  })
+
+  it('offers Change and Remove once one is chosen', async () => {
+    const user = userEvent.setup()
+    const onSelectIconTheme = vi.fn()
+    renderPanel(onSelectIconTheme)
+    await user.click(screen.getByText('pair icon theme'))
+    expect(nameInput().value).toBe('vsts-material-icon-theme')
+
+    await user.click(screen.getByRole('button', { name: 'Change icon theme' }))
+    expect(onSelectIconTheme).toHaveBeenCalledOnce()
+
+    await user.click(screen.getByRole('button', { name: 'Remove icon theme' }))
+    expect(screen.getByRole('button', { name: 'Select an icon theme' })).toBeInTheDocument()
+    expect(nameInput().value).toBe('vsts')
   })
 })

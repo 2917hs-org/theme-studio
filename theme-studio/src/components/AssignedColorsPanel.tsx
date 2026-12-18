@@ -1,6 +1,5 @@
 import { useAssignments } from '../store/useAssignments';
 import { friendlyLabelFor } from '../data/scopeLabels';
-import { TrashIcon } from './icons';
 import type { ThemeMode } from '../theme/mode';
 
 const MODES = ['dark', 'light'] as const;
@@ -36,16 +35,19 @@ export function groupByColor(assignments: Map<string, string>): ColorGroup[] {
 
 /** Inventory of every scope colored so far, across both modes — independent of what's currently selected to export. */
 export function AssignedColorsPanel() {
-  const { assignmentsFor, clearColor, replaceAssignments } = useAssignments();
+  const { assignmentsFor, clearColor, replaceAssignments, productThemeNameFor, removeTheme } = useAssignments();
 
   const darkAssignments = assignmentsFor('dark');
   const lightAssignments = assignmentsFor('light');
   const totalCount = darkAssignments.size + lightAssignments.size;
 
   // Only this mode's colors — clearing Dark shouldn't touch what you've
-  // already built for Light, and vice versa.
+  // already built for Light, and vice versa. A picked theme goes entirely:
+  // its leftover background would otherwise still export under its name. A
+  // background set by hand on a hand-colored theme is the user's, so it stays.
   function handleClearClick(m: ThemeMode) {
-    replaceAssignments(m, new Map());
+    if (productThemeNameFor(m)) removeTheme(m);
+    else replaceAssignments(m, new Map());
   }
 
   if (totalCount === 0) {
@@ -65,18 +67,9 @@ export function AssignedColorsPanel() {
       {visibleModes.map((m) => {
         const modeAssignments = assignmentsFor(m);
         const groups = groupByColor(modeAssignments);
-        const modeLabel = m === 'dark' ? 'Dark' : 'Light';
         return (
           <div className="assignments-summary" key={m}>
-            <div className="assignments-summary-title">
-              <span className="assignments-summary-left">
-                <span className="assignments-mode-tag">{modeLabel}</span>
-                {groups.length} color{groups.length === 1 ? '' : 's'}
-              </span>
-              <button className="clear-all-btn" onClick={() => handleClearClick(m)} aria-label="Clear All" title="Clear All">
-                <TrashIcon size={13} />
-              </button>
-            </div>
+            {visibleModes.length > 1 && <h3 className="assignments-mode-heading">{m === 'dark' ? 'Dark' : 'Light'}</h3>}
             <ul className="assignments-list">
               {groups.map(({ color, scopes }) => {
                 const primaryScope = scopes[0];
@@ -99,6 +92,11 @@ export function AssignedColorsPanel() {
                   </li>
                 );
               })}
+              <li className="clear-all-row">
+                <button className="clear-all-btn" onClick={() => handleClearClick(m)}>
+                  Clear All
+                </button>
+              </li>
             </ul>
           </div>
         );

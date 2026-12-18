@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react';
 import { THEME_PRESETS, type ThemePreset } from '../theme/presets';
-import { ROLE_SCOPES } from '../theme/presetPalette';
+import { expandPalette } from '../theme/presetPalette';
 import { useAssignments } from '../store/useAssignments';
 import { track } from '../analytics/track';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { ImportTab } from './ImportThemeDialog';
-import { GridIcon, SearchIcon, UploadIcon } from './icons';
+import { GridIcon, SearchIcon, SparklesIcon, UploadIcon } from './icons';
+import { DescribeThemeDialog } from './DescribeThemeDialog';
 import type { LanguageDef } from '../data/languages';
 
 // Clusters adjacent same-category presets so the picker can render one
@@ -39,37 +40,40 @@ interface PresetPickerProps {
   onImported?: (message: string) => void;
   /** Reports a human-readable success message after a Quick Start preset is applied — mirrors onImported, kept separate since applying and importing are distinct actions worth distinguishing at the call site even though both currently render the same way. */
   onApplied?: (message: string) => void;
+  /** Same as onImported, for pairing an icon theme. Defaults to onImported. */
+  onIconPaired?: (message: string) => void;
+  /** Which import dialog tab is open, or null when it's closed. Owned by the caller so the export panel can open the icon theme tab too. */
+  importTab: ImportTab | null;
+  onImportTabChange: (tab: ImportTab | null) => void;
   /** The app's current sample — passed through to the import dialog so a Marketplace theme previews against code you're already looking at. */
   language: LanguageDef;
   code: string;
 }
 
-export function PresetPicker({ onImported, onApplied, language, code }: PresetPickerProps) {
-  const { chromeFor, assignmentsFor, importTheme } = useAssignments();
-  // Which dialog tab to land on — null means the dialog is closed. Two
-  // separate buttons below drive this so "Search Marketplace" is its own
-  // visible entry point rather than hidden behind "Import theme" first.
-  const [importTab, setImportTab] = useState<ImportTab | null>(null);
+export function PresetPicker({
+  onImported,
+  onApplied,
+  onIconPaired = onImported,
+  importTab,
+  onImportTabChange,
+  language,
+  code,
+}: PresetPickerProps) {
+  const { hasThemeIn, importTheme } = useAssignments();
   // The preset waiting on confirmation because it would overwrite an
-  // existing theme (see wouldOverwrite) — a real modal instead of a timed
+  // existing theme of the same mode — a real modal instead of a timed
   // "click again" state. That pattern looked like the button just didn't
   // work if you clicked a beat too slowly (glanced away, the row reflowed,
   // whatever) and the window quietly expired with no feedback at all.
   const [pendingPreset, setPendingPreset] = useState<ThemePreset | null>(null);
+  const [describeOpen, setDescribeOpen] = useState(false);
 
   function applyPreset(preset: ThemePreset) {
-    // Every role in ROLE_SCOPES expands to its field's color on `preset` —
     // ~20 authored colors fan out into ~160 real scope assignments, the
     // same "small palette, many scopes" shape a published theme has.
-    const next = new Map<string, string>();
-    for (const { field, scopes } of Object.values(ROLE_SCOPES)) {
-      const color = preset[field];
-      for (const scope of scopes) next.set(scope, color);
-    }
-    // Only one theme is ever in progress at a time — applying a preset
-    // replaces the whole theme-in-progress (both modes), the same as
-    // importing or forking a Marketplace theme, rather than merging into
-    // whatever was already there.
+    const next = expandPalette(preset);
+    // Replaces only the preset's own mode, so a dark and a light preset can
+    // be picked one after the other and exported as a pair.
     importTheme({
       name: preset.name,
       variants: [{ mode: preset.mode, chrome: { background: preset.background, foreground: preset.text }, assignments: next }],
@@ -78,19 +82,8 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
     track('preset_applied', { preset: preset.id });
   }
 
-  // Applying a preset replaces the entire theme-in-progress, not just the
-  // preset's own mode — so "is there anything to lose" means either mode
-  // already has something, the same test the Marketplace/Gallery import
-  // flows use.
-  function wouldOverwrite(): boolean {
-    return (['dark', 'light'] as const).some((m) => {
-      const c = chromeFor(m);
-      return assignmentsFor(m).size > 0 || Boolean(c.background) || Boolean(c.foreground);
-    });
-  }
-
   function handlePresetClick(preset: ThemePreset) {
-    if (wouldOverwrite()) {
+    if (hasThemeIn(preset.mode)) {
       setPendingPreset(preset);
       return;
     }
@@ -141,7 +134,7 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
               id="tour-upload"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('upload')}
+              onClick={() => onImportTabChange('upload')}
               title="Import a VS Code theme file (.json or .vsix) to tweak and export as your own"
             >
               <UploadIcon size={15} />
@@ -151,17 +144,27 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
               id="tour-search"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('search')}
+              onClick={() => onImportTabChange('search')}
               title="Search the VS Code Marketplace for a theme to tweak and export as your own — also where you pair an icon theme"
             >
               <SearchIcon size={15} />
               <span className="preset-action-card-label">Marketplace</span>
             </button>
             <button
+              id="tour-describe"
+              type="button"
+              className="preset-action-card"
+              onClick={() => setDescribeOpen(true)}
+              title="Describe the theme you want in words — like “dark and easy on the eyes” — and get a ready-made theme to tweak"
+            >
+              <SparklesIcon size={15} />
+              <span className="preset-action-card-label">Describe</span>
+            </button>
+            <button
               id="tour-gallery"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('gallery')}
+              onClick={() => onImportTabChange('gallery')}
               title="Browse themes other people built here and remix one as your own"
             >
               <GridIcon size={15} />
@@ -181,21 +184,31 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
         >
           <ImportThemeDialog
             initialTab={importTab}
-            onClose={() => setImportTab(null)}
+            onClose={() => onImportTabChange(null)}
             onImported={(message) => onImported?.(message)}
+            onIconPaired={(message) => onIconPaired?.(message)}
             language={language}
             code={code}
           />
         </Suspense>
       )}
 
+      {describeOpen && (
+        <DescribeThemeDialog
+          onClose={() => setDescribeOpen(false)}
+          onApplied={(message) => onApplied?.(message)}
+          language={language}
+          code={code}
+        />
+      )}
+
       {pendingPreset && (
         <ConfirmDialog
-          title="Replace your current theme?"
+          title={`Replace your ${pendingPreset.mode} theme?`}
           body={
             <>
-              Applying <b>{pendingPreset.name}</b> replaces every color assignment and background you've set — for{' '}
-              <b>both dark and light</b> — with this preset's colors. This can't be undone.
+              Applying <b>{pendingPreset.name}</b> replaces every color and background in your{' '}
+              <b>{pendingPreset.mode}</b> theme. This can't be undone.
             </>
           }
           confirmLabel="Apply preset"

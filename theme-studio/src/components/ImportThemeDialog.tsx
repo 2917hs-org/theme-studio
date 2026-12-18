@@ -17,6 +17,7 @@ import { loadIconThemePreview, IconThemePreviewError, type IconThemePreviewAsset
 import { baselineColorsFor } from '../theme/baseline';
 import { track } from '../analytics/track';
 import { GALLERY_THEMES, type GalleryEntry } from '../data/gallery';
+import type { ThemeMode } from '../theme/mode';
 import { decodeShareUrl, shareLinkToImportedTheme, type ShareLinkPayload } from '../share/shareLink';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ThemePreview } from './ThemePreview';
@@ -43,6 +44,8 @@ interface ImportThemeDialogProps {
   onImported: (message: string) => void;
   /** Which tab is active when the dialog opens — lets each entry-point button land directly on the tab it promised. */
   initialTab?: ImportTab;
+  /** Same as onImported, for pairing an icon theme. Defaults to onImported. */
+  onIconPaired?: (message: string) => void;
   /** The app's current sample — reused so a Marketplace theme previews against code you're already looking at, rather than a disconnected snippet. */
   language: LanguageDef;
   code: string;
@@ -70,10 +73,9 @@ function formatInstallCount(n: number): string {
   return String(n);
 }
 
-export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', language, code }: ImportThemeDialogProps) {
+export function ImportThemeDialog({ onClose, onImported, onIconPaired = onImported, initialTab = 'upload', language, code }: ImportThemeDialogProps) {
   const {
-    assignmentsFor,
-    chromeFor,
+    hasThemeIn,
     importTheme,
     pairedIconTheme,
     setPairedIconTheme,
@@ -86,6 +88,12 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
   } = useAssignments();
   const [tab, setTab] = useState<ImportTab>(initialTab);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+
+  useEffect(() => {
+    const previouslyFocused = previouslyFocusedRef.current;
+    return () => previouslyFocused?.focus?.();
+  }, []);
 
   // Shared across both color-theme tabs — an import that would overwrite
   // existing color work waits for confirmation regardless of where it came
@@ -274,16 +282,10 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
     return theme.variants.length === 2 ? 'dark & light' : theme.variants[0].mode;
   }
 
-  // Importing always replaces both modes wholesale (see importTheme in
-  // AssignmentsContext) — even a dark-only theme clears light — so this has
-  // to check both modes for existing work, not just the ones the incoming
-  // theme happens to define. Checking only the incoming theme's modes would
-  // let a dark-only import silently wipe real light-mode work with no warning.
-  function hasExistingWork(): boolean {
-    return (['dark', 'light'] as const).some((m) => {
-      const c = chromeFor(m);
-      return assignmentsFor(m).size > 0 || Boolean(c.background) || Boolean(c.foreground);
-    });
+  // Importing replaces only the modes the incoming theme defines (see
+  // importTheme in AssignmentsContext), so only those can lose work.
+  function modesReplacedBy(theme: ImportedTheme): ThemeMode[] {
+    return theme.variants.map((v) => v.mode).filter(hasThemeIn);
   }
 
   function finishImport(theme: ImportedTheme, closeAfter: boolean, source: ImportSource) {
@@ -302,7 +304,7 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
   // dialog stays open rather than forcing a reopen for that second step.
   // Uploading a file has no such follow-up, so it still closes on success.
   function handleParsedTheme(theme: ImportedTheme, closeAfter: boolean, source: ImportSource) {
-    if (hasExistingWork()) setPendingImport({ theme, closeAfter, source });
+    if (modesReplacedBy(theme).length > 0) setPendingImport({ theme, closeAfter, source });
     else finishImport(theme, closeAfter, source);
   }
 
@@ -316,20 +318,29 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
   // hops removed from this remix, and ExportPanel's existing "Theme" chip
   // is the app's one lightweight attribution surface — reusing it here is
   // this feature's whole "attribution banner", not a new one.
+  //
+  // When the link holds one mode and the other slot is already filled, the
+  // remix is joining an existing pair — so that pair's name and icon theme
+  // stay, rather than being renamed after one half of it.
   function finishRemix(entry: GalleryEntry, payload: ShareLinkPayload, closeAfter: boolean) {
-    importTheme(shareLinkToImportedTheme(payload));
+    const theme = shareLinkToImportedTheme(payload);
+    const remixedModes = theme.variants.map((v) => v.mode);
+    const joinsPair = (['dark', 'light'] as const).some((m) => !remixedModes.includes(m) && hasThemeIn(m));
+    importTheme(theme);
     setMode(payload.mode);
-    setThemeName(payload.themeName);
-    setThemeNameAutoTracked(false);
-    setProductThemeName(`Remixed from ${entry.name} by ${entry.author}`);
-    setPairedIconTheme(payload.pairedIconTheme);
+    for (const m of remixedModes) setProductThemeName(`Remixed from ${entry.name} by ${entry.author}`, m);
+    if (!joinsPair) {
+      setThemeName(payload.themeName);
+      setThemeNameAutoTracked(false);
+      setPairedIconTheme(payload.pairedIconTheme);
+    }
     track('gallery_theme_forked');
     onImported(`Remixed "${entry.name}" by ${entry.author} — tweak the colors and export when ready.`);
     if (closeAfter) onClose();
   }
 
   function handleRemixClick(entry: GalleryEntry, payload: ShareLinkPayload) {
-    if (hasExistingWork()) setPendingRemix({ entry, payload, closeAfter: true });
+    if (modesReplacedBy(shareLinkToImportedTheme(payload)).length > 0) setPendingRemix({ entry, payload, closeAfter: true });
     else finishRemix(entry, payload, true);
   }
 
@@ -448,7 +459,7 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
     };
     setPairedIconTheme(paired);
     track('icon_theme_paired');
-    onImported(`Paired "${result.displayName}" as your icon theme.`);
+    onIconPaired(`Paired "${result.displayName}" as your icon theme.`);
   }
 
   const previewTheme = activePreviewKey ? themeCacheRef.current.get(activePreviewKey) : undefined;
@@ -895,9 +906,9 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
           title={`Remix "${pendingRemix.entry.name}"?`}
           body={
             <>
-              This replaces all of your current color assignments and background/text overrides — for{' '}
-              <b>both dark and light</b> — with <b>{pendingRemix.entry.name}</b> by {pendingRemix.entry.author}. This
-              can't be undone.
+              This replaces every color and background in your{' '}
+              <b>{modesReplacedBy(shareLinkToImportedTheme(pendingRemix.payload)).join(' and ')}</b> theme with{' '}
+              <b>{pendingRemix.entry.name}</b> by {pendingRemix.entry.author}. This can't be undone.
             </>
           }
           confirmLabel="Remix & replace"
@@ -916,9 +927,8 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
           title={`Import "${pendingImport.theme.name}"?`}
           body={
             <>
-              This replaces all of your current color assignments and background/text overrides — for{' '}
-              <b>both dark and light</b>, even if "{pendingImport.theme.name}" only defines{' '}
-              {describeVariants(pendingImport.theme)}. This can't be undone.
+              This replaces every color and background in your{' '}
+              <b>{modesReplacedBy(pendingImport.theme).join(' and ')}</b> theme. This can't be undone.
             </>
           }
           confirmLabel="Import & replace"

@@ -8,6 +8,7 @@ import {
   decodeShareUrl,
   encodeShareLink,
   readShareLinkParam,
+  shareLinkThemeNames,
   shareLinkToImportedTheme,
   type ShareLinkPayload,
 } from './shareLink'
@@ -126,5 +127,31 @@ describe('decodeShareUrl', () => {
     const raw = JSON.stringify({ ...PAYLOAD, schemaVersion: SHARE_LINK_SCHEMA_VERSION + 1 })
     const encoded = compressToEncodedURIComponent(raw)
     expect(decodeShareUrl(`https://example.com/?t=${encoded}`)).toEqual({ ok: false, reason: 'old-version' })
+  })
+})
+
+describe('shareLinkThemeNames', () => {
+  const base = {
+    schemaVersion: 1,
+    mode: 'dark' as const,
+    themeName: 'Pair',
+    productThemeName: 'Tokyo Night + GitHub Light',
+    assignments: { dark: [['keyword', '#111111']] as Array<[string, string]>, light: [['keyword', '#222222']] as Array<[string, string]> },
+    chrome: {},
+    pairedIconTheme: null,
+  }
+
+  it('returns each mode\'s own name', () => {
+    expect(shareLinkThemeNames({ ...base, productThemeNames: { dark: 'Tokyo Night', light: 'GitHub Light' } })).toEqual({
+      dark: 'Tokyo Night',
+      light: 'GitHub Light',
+    })
+  })
+
+  it('falls back to the single name in older links, for filled modes only', () => {
+    expect(shareLinkThemeNames({ ...base, productThemeName: 'Midnight', assignments: { dark: base.assignments.dark } })).toEqual({
+      dark: 'Midnight',
+      light: null,
+    })
   })
 })

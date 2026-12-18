@@ -3,7 +3,9 @@ import { LANGUAGES, type LanguageDef } from './data/languages';
 import type { TokenSelection } from './components/CodeEditor';
 import { LanguagePicker } from './components/LanguagePicker';
 import { PresetPicker } from './components/PresetPicker';
+import type { ImportTab } from './components/ImportThemeDialog';
 import { ModeSwitcher } from './components/ModeSwitcher';
+import { ThemePairStrip } from './components/ThemePairStrip';
 import { InspectorPanel } from './components/InspectorPanel';
 import { AssignedColorsPanel, groupByColor } from './components/AssignedColorsPanel';
 import { ExportPanel } from './components/ExportPanel';
@@ -21,7 +23,7 @@ import { DEFAULT_THEME_NAME } from './store/defaultThemeName';
 import { dismissTour, hasTourBeenDismissed } from './store/tourStorage';
 import { downloadInFlight } from './vsix/buildVsix';
 import { track } from './analytics/track';
-import { clearShareLinkParam, decodeShareLink, readShareLinkParam, shareLinkToImportedTheme, type ShareLinkPayload } from './share/shareLink';
+import { clearShareLinkParam, decodeShareLink, readShareLinkParam, shareLinkThemeNames, shareLinkToImportedTheme, type ShareLinkPayload } from './share/shareLink';
 
 // Monaco is the single largest dependency in this app (its core editor
 // engine alone is a few MB). Code-splitting it into its own chunk means the
@@ -36,6 +38,10 @@ function AppInner() {
   const [seed, setSeed] = useState(1);
   const [selection, setSelection] = useState<TokenSelection | null>(null);
   const [isolateColors, setIsolateColors] = useState(false);
+  // Read before the link effect below strips it from the URL. A visit that
+  // came from a link reports on the link, not on the session it replaced.
+  const [openedFromLink] = useState(() => readShareLinkParam() !== null);
+  const [importTab, setImportTab] = useState<ImportTab | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [showTourInvite, setShowTourInvite] = useState(false);
@@ -82,6 +88,17 @@ function AppInner() {
     setOpenSection('assigned');
   }
 
+  // Picking an icon theme while exporting is a step of the export, so it
+  // returns there with the choice showing instead of moving on to the colors.
+  function handleIconPaired(message: string) {
+    if (openSection !== 'export') {
+      handleThemeApplied(message);
+      return;
+    }
+    showThemeToast(message);
+    setImportTab(null);
+  }
+
   useEffect(() => {
     track('app_loaded');
   }, []);
@@ -92,11 +109,13 @@ function AppInner() {
   // and paired icon theme importTheme deliberately doesn't touch, so the
   // hydrated state matches the sender's exactly rather than just their colors.
   function hydrateFromShareLink(payload: ShareLinkPayload) {
-    importTheme(shareLinkToImportedTheme(payload));
+    importTheme(shareLinkToImportedTheme(payload), { replaceAll: true });
     setMode(payload.mode);
     setThemeName(payload.themeName);
     setThemeNameAutoTracked(false);
-    setProductThemeName(payload.productThemeName);
+    const names = shareLinkThemeNames(payload);
+    setProductThemeName(names.dark, 'dark');
+    setProductThemeName(names.light, 'light');
     setPairedIconTheme(payload.pairedIconTheme);
   }
 
@@ -159,8 +178,8 @@ function AppInner() {
   // here — a different browser, device, or cleared site data still loses it
   // with no way back, so the warning below stays as a safety net regardless.
   useEffect(() => {
-    if (wasRestored) showToast('Restored your previous session from this browser.');
-  }, [wasRestored, showToast]);
+    if (wasRestored && !openedFromLink) showToast('Restored your previous session from this browser.');
+  }, [wasRestored, openedFromLink, showToast]);
 
   const totalAssignments = assignmentsFor('dark').size + assignmentsFor('light').size;
   // Distinct colors across both modes — what the Assigned colors panel
@@ -272,14 +291,6 @@ function AppInner() {
           </div>
         </div>
         <div className="app-topbar-controls">
-          {totalAssignments > 0 && (
-            <div
-              className="app-progress-badge"
-              title={`${totalAssignments} syntax scope${totalAssignments === 1 ? '' : 's'} colored, using ${totalDistinctColors} distinct color${totalDistinctColors === 1 ? '' : 's'} — see them grouped by color in Assigned colors below.`}
-            >
-              {totalAssignments} scope{totalAssignments === 1 ? '' : 's'} colored
-            </div>
-          )}
           <button className="reset-app-btn" onClick={startTour} title="Replay the guided tour">
             <CompassIcon size={12} /> Tour
           </button>
@@ -291,7 +302,15 @@ function AppInner() {
       </header>
 
       <div className="top-controls">
-        <PresetPicker onImported={handleThemeApplied} onApplied={handleThemeApplied} language={language} code={code} />
+        <PresetPicker
+          onImported={handleThemeApplied}
+          onApplied={handleThemeApplied}
+          onIconPaired={handleIconPaired}
+          importTab={importTab}
+          onImportTabChange={setImportTab}
+          language={language}
+          code={code}
+        />
 
         <LanguagePicker selected={language} onSelect={handleSelectLanguage} />
       </div>
@@ -337,7 +356,10 @@ function AppInner() {
           </div>
         </div>
         <aside className="side-pane">
-          <ModeSwitcher />
+          <div className="pinned-controls">
+            <ThemePairStrip />
+            <ModeSwitcher />
+          </div>
 
           <CollapsibleSection
             id="tour-inspect"
@@ -374,7 +396,7 @@ function AppInner() {
               open={openSection === 'export'}
               onToggle={() => toggleSection('export')}
             >
-              <ExportPanel />
+              <ExportPanel onSelectIconTheme={() => setImportTab('icon-theme')} />
             </CollapsibleSection>
 
             <CollapsibleSection
