@@ -44,6 +44,8 @@ interface ImportThemeDialogProps {
   onImported: (message: string) => void;
   /** Which tab is active when the dialog opens — lets each entry-point button land directly on the tab it promised. */
   initialTab?: ImportTab;
+  /** Same as onImported, for pairing an icon theme. Defaults to onImported. */
+  onIconPaired?: (message: string) => void;
   /** The app's current sample — reused so a Marketplace theme previews against code you're already looking at, rather than a disconnected snippet. */
   language: LanguageDef;
   code: string;
@@ -71,7 +73,7 @@ function formatInstallCount(n: number): string {
   return String(n);
 }
 
-export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', language, code }: ImportThemeDialogProps) {
+export function ImportThemeDialog({ onClose, onImported, onIconPaired = onImported, initialTab = 'upload', language, code }: ImportThemeDialogProps) {
   const {
     hasThemeIn,
     importTheme,
@@ -86,6 +88,12 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
   } = useAssignments();
   const [tab, setTab] = useState<ImportTab>(initialTab);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
+
+  useEffect(() => {
+    const previouslyFocused = previouslyFocusedRef.current;
+    return () => previouslyFocused?.focus?.();
+  }, []);
 
   // Shared across both color-theme tabs — an import that would overwrite
   // existing color work waits for confirmation regardless of where it came
@@ -451,7 +459,7 @@ export function ImportThemeDialog({ onClose, onImported, initialTab = 'upload', 
     };
     setPairedIconTheme(paired);
     track('icon_theme_paired');
-    onImported(`Paired "${result.displayName}" as your icon theme.`);
+    onIconPaired(`Paired "${result.displayName}" as your icon theme.`);
   }
 
   const previewTheme = activePreviewKey ? themeCacheRef.current.get(activePreviewKey) : undefined;

@@ -225,6 +225,10 @@ export function normalizePrompt(prompt: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\b(not|never|no|without|nothing|avoid|dont|dont want( it| things| the theme)?)\s+(too |so |very |overly |really )?(colou?rful|neon|saturated|vivid|loud|flashy|busy|garish)\b/g, ' muted ')
     .replace(/\b(not|never|no|without|nothing|avoid|dont|dont want( it| things| the theme)?)\s+(too |so |very |overly |really )?(bright|harsh|glaring|glare|contrasty|intense|blinding)\b/g, ' soft ')
+    // "not too dark" still wants dark, only softer; "not dark" wants light.
+    .replace(/\b(not|never) (too|so|very|overly|really) dark\b/g, ' soft dark ')
+    .replace(/\b(not|never|no|without|avoid|dont want)( a| an| the)? dark( mode| theme)?\b/g, ' light theme ')
+    .replace(/\b(not|never|no|without|avoid|dont want)( a| an| the)? light( mode| theme)?\b/g, ' dark ')
     .replace(/\banti ?glare\b/g, ' soft ')
     // "Blue light" / "less blue" is about eye comfort, not a request for blue — collapse it to one token so the color rule for "blue" can't claim it.
     .replace(/\b(blue light|(less|no|reduce|reduced|reduces|avoid|without|minimal|low|cut) blue)\b/g, ' bluelight ')

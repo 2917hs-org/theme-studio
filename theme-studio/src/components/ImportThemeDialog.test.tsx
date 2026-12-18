@@ -147,6 +147,24 @@ describe('ImportThemeDialog — upload tab', () => {
   })
 })
 
+describe('ImportThemeDialog — focus', () => {
+  it('returns focus to the control that opened it', () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const dialog = (
+      <AssignmentsProvider>
+        <ImportThemeDialog onClose={vi.fn()} onImported={vi.fn()} initialTab="search" language={LANGUAGES[0]} code="" />
+      </AssignmentsProvider>
+    )
+    const { unmount } = render(dialog)
+    expect(opener).not.toHaveFocus()
+    unmount()
+    expect(opener).toHaveFocus()
+    opener.remove()
+  })
+})
+
 describe('ImportThemeDialog — search tab', () => {
   beforeEach(() => {
     searchMarketplaceThemesMock.mockReset()

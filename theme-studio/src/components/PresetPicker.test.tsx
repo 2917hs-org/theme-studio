@@ -37,7 +37,7 @@ function Harness({ onApplied }: { onApplied?: (message: string) => void }) {
       <div data-testid="dark-count">{assignmentsFor('dark').size}</div>
       <div data-testid="has-type">{String(assignmentsFor('dark').has('type'))}</div>
       <div data-testid="light-count">{assignmentsFor('light').size}</div>
-      <PresetPicker onApplied={onApplied} language={LANGUAGES[0]} code="" />
+      <PresetPicker onApplied={onApplied} importTab={null} onImportTabChange={() => {}} language={LANGUAGES[0]} code="" />
     </div>
   )
 }

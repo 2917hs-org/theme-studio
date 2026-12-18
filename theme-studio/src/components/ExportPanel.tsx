@@ -16,7 +16,12 @@ import { CheckCircleIcon, CopyIcon, ExportIcon } from './icons';
 const MODES: ThemeMode[] = ['dark', 'light'];
 const MODE_LABEL: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light' };
 
-export function ExportPanel() {
+interface ExportPanelProps {
+  /** Opens the icon theme picker. */
+  onSelectIconTheme: () => void;
+}
+
+export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   const {
     mode,
     assignmentsFor,
@@ -29,6 +34,7 @@ export function ExportPanel() {
     productThemeNameFor,
     hasThemeIn,
     pairedIconTheme,
+    setPairedIconTheme,
   } = useAssignments();
   const [justExported, setJustExported] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -252,6 +258,24 @@ export function ExportPanel() {
           <span className="export-theme-summary-value" title={iconThemeLabel}>
             {iconThemeLabel}
           </span>
+          <button
+            type="button"
+            className="export-theme-summary-link"
+            onClick={onSelectIconTheme}
+            aria-label={pairedIconTheme ? 'Change icon theme' : 'Select an icon theme'}
+          >
+            {pairedIconTheme ? 'Change' : 'Select'}
+          </button>
+          {pairedIconTheme && (
+            <button
+              type="button"
+              className="export-theme-summary-link"
+              onClick={() => setPairedIconTheme(null)}
+              aria-label="Remove icon theme"
+            >
+              Remove
+            </button>
+          )}
         </div>
       </div>
 
