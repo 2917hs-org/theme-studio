@@ -15,6 +15,8 @@ export interface ThemeVariant {
   mode: ThemeMode;
   assignments: Map<string, string>;
   chrome?: ChromeOverride;
+  /** The name shown in VS Code's theme picker. Defaults to the extension's own name, plus the mode when it ships both. */
+  label?: string;
 }
 
 const MODE_LABEL: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light' };
@@ -135,7 +137,11 @@ function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Ui
   if (variants.length === 0) throw new Error('buildVsixBlob requires at least one theme variant.');
   const slug = buildExportSlug(themeName, pairedIconTheme);
   const multiple = variants.length > 1;
-  const labelFor = (mode: ThemeMode) => (multiple ? `${themeName} ${MODE_LABEL[mode]}` : themeName);
+  const labelFor = ({ mode, label }: ThemeVariant) => label ?? (multiple ? `${themeName} ${MODE_LABEL[mode]}` : themeName);
+  // VS Code stores a theme choice by `id` when there is one, else by label.
+  // The defaults below need the id: a label like "Tokyo Night" can also
+  // belong to the original extension, and would then resolve to either.
+  const themeIdFor = (mode: ThemeMode) => `${slug}-${mode}`;
   const modeList = variants.map(({ mode }) => MODE_LABEL[mode]).join(' + ');
 
   // A pairing is a reference to someone else's already-published extension,
@@ -160,11 +166,26 @@ function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Ui
     ...(iconBytes ? { icon: 'icon.png' } : {}),
     ...(iconThemeId ? { extensionPack: [iconThemeId] } : {}),
     contributes: {
-      themes: variants.map(({ mode }) => ({
-        label: labelFor(mode),
-        uiTheme: mode === 'dark' ? 'vs-dark' : 'vs',
-        path: `./themes/${mode}.json`,
+      themes: variants.map((variant) => ({
+        ...(multiple ? { id: themeIdFor(variant.mode) } : {}),
+        label: labelFor(variant),
+        uiTheme: variant.mode === 'dark' ? 'vs-dark' : 'vs',
+        path: `./themes/${variant.mode}.json`,
       })),
+      // Makes a pair follow the OS's dark/light setting as soon as it's
+      // installed. These are only defaults, so anything the user has set
+      // themselves wins, and uninstalling removes them. Never added for a
+      // single theme: VS Code would swap in its own built-in theme whenever
+      // the OS was in the other mode.
+      ...(multiple
+        ? {
+            configurationDefaults: {
+              'window.autoDetectColorScheme': true,
+              'workbench.preferredDarkColorTheme': themeIdFor('dark'),
+              'workbench.preferredLightColorTheme': themeIdFor('light'),
+            },
+          }
+        : {}),
     },
   };
 
@@ -179,8 +200,8 @@ A custom VS Code color theme${multiple ? ` shipping both **${modeList}** variant
 
 ## What's included
 
-${variants.map(({ mode }) => `- **${labelFor(mode)}** — ${mode === 'dark' ? 'dark' : 'light'} UI theme (\`themes/${mode}.json\`)`).join('\n')}
-${pairedIconTheme ? `\n## Pairs with\n\nInstalling this extension also installs [${pairedIconTheme.displayName}](https://marketplace.visualstudio.com/items?itemName=${iconThemeId}) — the icon theme it was previewed with in Theme Studio.\n` : ''}
+${variants.map((v) => `- **${labelFor(v)}** — ${v.mode} UI theme (\`themes/${v.mode}.json\`)`).join('\n')}
+${multiple ? "\n## Dark and light switching\n\nVS Code switches between the two with your system's dark/light mode. To stay on one theme instead, turn off the `window.autoDetectColorScheme` setting.\n" : ''}${pairedIconTheme ? `\n## Pairs with\n\nInstalling this extension also installs [${pairedIconTheme.displayName}](https://marketplace.visualstudio.com/items?itemName=${iconThemeId}) — the icon theme it was previewed with in Theme Studio.\n` : ''}
 ## Changing colors
 
 Open \`${themeName}\` in [Theme Studio](${HOMEPAGE}) to keep adjusting it, then re-export to update this extension.
@@ -240,8 +261,9 @@ Initial release, generated with [VS Code Theme Studio](${HOMEPAGE}).
     'extension/README.md': strToU8(readme),
     'extension/CHANGELOG.md': strToU8(changelog),
   };
-  for (const { mode, assignments, chrome } of variants) {
-    const theme = buildVSCodeTheme(labelFor(mode), mode, assignments, chrome);
+  for (const variant of variants) {
+    const { mode, assignments, chrome } = variant;
+    const theme = buildVSCodeTheme(labelFor(variant), mode, assignments, chrome);
     files[`extension/themes/${mode}.json`] = strToU8(JSON.stringify(theme, null, 2));
   }
   if (iconBytes) {

@@ -17,6 +17,8 @@ export interface ShareLinkPayload {
   themeName: string;
   /** The preset/import/Marketplace theme this was built from, if any — carried along so a fork keeps its attribution (mirrors AssignmentsContext's `productThemeName`). */
   productThemeName: string | null;
+  /** The same, per mode. Optional so links made before a pair could mix two themes still open — read it through shareLinkThemeNames. */
+  productThemeNames?: Partial<Record<ThemeMode, string | null>>;
   assignments: Partial<Record<ThemeMode, Array<[string, string]>>>;
   chrome: Partial<Record<ThemeMode, ChromeOverride>>;
   pairedIconTheme: PairedIconTheme | null;
@@ -93,6 +95,21 @@ export function buildShareLink(payload: Omit<ShareLinkPayload, 'schemaVersion'>)
   return `${base}?${SHARE_LINK_PARAM}=${encodeShareLink(payload)}`;
 }
 
+/** Which theme each mode in the link was picked from — null for a hand-colored or empty mode. Links without per-mode names use their single name for every mode they fill. */
+export function shareLinkThemeNames(payload: ShareLinkPayload): Record<ThemeMode, string | null> {
+  const nameFor = (m: ThemeMode): string | null => {
+    if (!shareLinkHasMode(payload, m)) return null;
+    const name = payload.productThemeNames ? payload.productThemeNames[m] : payload.productThemeName;
+    return typeof name === 'string' ? name : null;
+  };
+  return { dark: nameFor('dark'), light: nameFor('light') };
+}
+
+function shareLinkHasMode(payload: ShareLinkPayload, m: ThemeMode): boolean {
+  const chrome = payload.chrome[m];
+  return (payload.assignments[m]?.length ?? 0) > 0 || Boolean(chrome?.background || chrome?.foreground);
+}
+
 /**
  * Converts a decoded share-link payload into the same `ImportedTheme` shape
  * the upload/Marketplace import flow produces, so hydrating a link can reuse
@@ -104,12 +121,12 @@ export function buildShareLink(payload: Omit<ShareLinkPayload, 'schemaVersion'>)
  */
 export function shareLinkToImportedTheme(payload: ShareLinkPayload): ImportedTheme {
   const variants: ImportedVariant[] = (['dark', 'light'] as const)
+    .filter((m) => shareLinkHasMode(payload, m))
     .map((m): ImportedVariant => ({
       mode: m,
       chrome: payload.chrome[m] ?? {},
       assignments: new Map(payload.assignments[m] ?? []),
-    }))
-    .filter((v) => v.assignments.size > 0 || Boolean(v.chrome.background || v.chrome.foreground));
+    }));
 
   return {
     name: payload.productThemeName ?? payload.themeName,

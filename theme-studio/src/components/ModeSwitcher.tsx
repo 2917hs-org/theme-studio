@@ -5,7 +5,7 @@ import { defaultBackgroundFor } from '../theme/baseline';
 import { parseColorToHex, relativeLuminance } from '../theme/colorParse';
 
 /**
- * Pinned above every collapsible section. Just the background color — which
+ * Pinned above every collapsible section, under the theme pair strip. Just the background color — which
  * mode that implies (dark vs light) is inferred from the color itself, not
  * picked explicitly, so there's no separate toggle to keep in sync.
  */
@@ -48,7 +48,7 @@ export function ModeSwitcher() {
   }
 
   return (
-    <div id="tour-mode-switcher" className="pinned-controls">
+    <div id="tour-mode-switcher">
       <div className="field-label">
         <div className="field-label-row">
           <span className="field-label-title">Background color</span>

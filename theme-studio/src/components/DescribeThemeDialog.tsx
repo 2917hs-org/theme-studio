@@ -72,15 +72,13 @@ interface DescribeThemeDialogProps {
   onClose: () => void;
   /** Reports a human-readable success message after the chosen theme is applied. */
   onApplied?: (message: string) => void;
-  /** True when applying would replace colors the user already set. */
-  willReplaceTheme: boolean;
   /** The app's current sample, so the preview shows code you're already looking at — rendered by the same TextMate grammar and scope colors as the editor. */
   language: LanguageDef;
   code: string;
 }
 
-export function DescribeThemeDialog({ onClose, onApplied, willReplaceTheme, language, code }: DescribeThemeDialogProps) {
-  const { importTheme } = useAssignments();
+export function DescribeThemeDialog({ onClose, onApplied, language, code }: DescribeThemeDialogProps) {
+  const { importTheme, hasThemeIn } = useAssignments();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null);
   // Bumped per keystroke so a slow interpreter (a future model-backed one) can't overwrite a newer result with an older one.
@@ -240,7 +238,7 @@ export function DescribeThemeDialog({ onClose, onApplied, willReplaceTheme, lang
         </div>
 
         <div className="describe-footer">
-          {willReplaceTheme && chosen ? <span className="describe-warning">Replaces your current theme.</span> : <span />}
+          {chosen && hasThemeIn(chosen.mode) ? <span className="describe-warning">Replaces your current {chosen.mode} theme.</span> : <span />}
           <div className="confirm-actions">
             <button type="button" className="confirm-cancel-btn" onClick={onClose}>
               Cancel

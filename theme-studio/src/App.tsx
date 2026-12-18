@@ -4,6 +4,7 @@ import type { TokenSelection } from './components/CodeEditor';
 import { LanguagePicker } from './components/LanguagePicker';
 import { PresetPicker } from './components/PresetPicker';
 import { ModeSwitcher } from './components/ModeSwitcher';
+import { ThemePairStrip } from './components/ThemePairStrip';
 import { InspectorPanel } from './components/InspectorPanel';
 import { AssignedColorsPanel, groupByColor } from './components/AssignedColorsPanel';
 import { ExportPanel } from './components/ExportPanel';
@@ -21,7 +22,7 @@ import { DEFAULT_THEME_NAME } from './store/defaultThemeName';
 import { dismissTour, hasTourBeenDismissed } from './store/tourStorage';
 import { downloadInFlight } from './vsix/buildVsix';
 import { track } from './analytics/track';
-import { clearShareLinkParam, decodeShareLink, readShareLinkParam, shareLinkToImportedTheme, type ShareLinkPayload } from './share/shareLink';
+import { clearShareLinkParam, decodeShareLink, readShareLinkParam, shareLinkThemeNames, shareLinkToImportedTheme, type ShareLinkPayload } from './share/shareLink';
 
 // Monaco is the single largest dependency in this app (its core editor
 // engine alone is a few MB). Code-splitting it into its own chunk means the
@@ -92,11 +93,13 @@ function AppInner() {
   // and paired icon theme importTheme deliberately doesn't touch, so the
   // hydrated state matches the sender's exactly rather than just their colors.
   function hydrateFromShareLink(payload: ShareLinkPayload) {
-    importTheme(shareLinkToImportedTheme(payload));
+    importTheme(shareLinkToImportedTheme(payload), { replaceAll: true });
     setMode(payload.mode);
     setThemeName(payload.themeName);
     setThemeNameAutoTracked(false);
-    setProductThemeName(payload.productThemeName);
+    const names = shareLinkThemeNames(payload);
+    setProductThemeName(names.dark, 'dark');
+    setProductThemeName(names.light, 'light');
     setPairedIconTheme(payload.pairedIconTheme);
   }
 
@@ -329,7 +332,10 @@ function AppInner() {
           </div>
         </div>
         <aside className="side-pane">
-          <ModeSwitcher />
+          <div className="pinned-controls">
+            <ThemePairStrip />
+            <ModeSwitcher />
+          </div>
 
           <CollapsibleSection
             id="tour-inspect"

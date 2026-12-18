@@ -688,6 +688,100 @@ button {
   margin-bottom: 0;
 }
 
+.theme-pair {
+  margin-bottom: 14px;
+}
+
+.theme-pair-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.theme-pair-slot {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition);
+}
+
+.theme-pair-slot:not(.theme-pair-slot-empty):hover {
+  border-color: var(--hover-border);
+}
+
+.theme-pair-slot.theme-pair-slot-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.theme-pair-slot-empty {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-style: dashed;
+}
+
+.theme-pair-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 8px 10px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-pair-mode {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.theme-pair-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.theme-pair-slot-empty .theme-pair-name {
+  color: var(--text-faint);
+}
+
+.theme-pair-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-pair-remove {
+  flex: none;
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 8px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.theme-pair-remove:hover {
+  color: var(--danger-text-strong);
+}
+
 /* Export and Share sit below the collapsible sections, always expanded —
    neither is optional exploration the way Inspect/Assigned colors are, so
    hiding them behind a toggle just adds a click. The sticky position keeps
@@ -1262,6 +1356,13 @@ button {
 
 .assignments-summary {
   margin-bottom: 6px;
+}
+
+.assignments-mode-heading {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
 }
 
 .assignments-summary-hint {

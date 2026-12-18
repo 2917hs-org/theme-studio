@@ -15,6 +15,10 @@ export interface PersistedTheme {
   chrome: Partial<Record<ThemeMode, ChromeOverride>>;
   /** Optional — absent in sessions saved before pairing existed, and `isValid` doesn't require it, so those restore fine with no pairing. */
   pairedIconTheme?: PairedIconTheme | null;
+  /** Which theme each mode was picked from. Optional, like pairedIconTheme — absent in older sessions. */
+  productThemeNames?: Partial<Record<ThemeMode, string | null>>;
+  /** Optional, like pairedIconTheme — absent in older sessions. */
+  themeNameAutoTracked?: boolean;
 }
 
 interface StoredEnvelope {
