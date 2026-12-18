@@ -1293,12 +1293,29 @@ button {
 }
 
 .export-theme-summary-value {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
+}
+
+.export-theme-summary-link {
+  flex: none;
+  margin-left: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.export-theme-summary-link:hover {
+  color: var(--accent-hover);
 }
 
 .field-label {

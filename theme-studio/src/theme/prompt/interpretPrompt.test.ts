@@ -47,6 +47,15 @@ describe('interpretPrompt (rule-based)', () => {
     expect(normalizePrompt("Don't want it too colorful")).not.toContain('colorful');
   });
 
+  it('reads a negated mode as the other one', async () => {
+    expect((await brief('not dark')).mode).toBe('light');
+    expect((await brief("I don't want a dark theme, something with ocean colors")).mode).toBe('light');
+    expect((await brief('not light')).mode).toBe('dark');
+    expect((await brief('no light mode please, warm')).mode).toBe('dark');
+    expect((await brief('not too dark')).mode).toBe('dark');
+    expect((await brief('dark, no blue light')).mode).toBe('dark');
+  });
+
   it('does not read "less blue light" as a request for blue', async () => {
     const b = await brief('dark theme with less blue light');
     expect(b.warmth).toBeGreaterThanOrEqual(0.8);

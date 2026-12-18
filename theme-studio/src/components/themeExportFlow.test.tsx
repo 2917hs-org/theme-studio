@@ -39,10 +39,10 @@ const renderApp = () =>
   render(
     <AssignmentsProvider>
       <Extras />
-      <PresetPicker language={LANGUAGES[0]} code="" />
+      <PresetPicker importTab={null} onImportTabChange={() => {}} language={LANGUAGES[0]} code="" />
       <ThemePairStrip />
       <AssignedColorsPanel />
-      <ExportPanel />
+      <ExportPanel onSelectIconTheme={() => {}} />
     </AssignmentsProvider>,
   )
 

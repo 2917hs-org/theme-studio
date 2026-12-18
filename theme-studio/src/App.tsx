@@ -3,6 +3,7 @@ import { LANGUAGES, type LanguageDef } from './data/languages';
 import type { TokenSelection } from './components/CodeEditor';
 import { LanguagePicker } from './components/LanguagePicker';
 import { PresetPicker } from './components/PresetPicker';
+import type { ImportTab } from './components/ImportThemeDialog';
 import { ModeSwitcher } from './components/ModeSwitcher';
 import { ThemePairStrip } from './components/ThemePairStrip';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -37,6 +38,10 @@ function AppInner() {
   const [seed, setSeed] = useState(1);
   const [selection, setSelection] = useState<TokenSelection | null>(null);
   const [isolateColors, setIsolateColors] = useState(false);
+  // Read before the link effect below strips it from the URL. A visit that
+  // came from a link reports on the link, not on the session it replaced.
+  const [openedFromLink] = useState(() => readShareLinkParam() !== null);
+  const [importTab, setImportTab] = useState<ImportTab | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [showTourInvite, setShowTourInvite] = useState(false);
@@ -81,6 +86,17 @@ function AppInner() {
   function handleThemeApplied(message: string) {
     showThemeToast(message);
     setOpenSection('assigned');
+  }
+
+  // Picking an icon theme while exporting is a step of the export, so it
+  // returns there with the choice showing instead of moving on to the colors.
+  function handleIconPaired(message: string) {
+    if (openSection !== 'export') {
+      handleThemeApplied(message);
+      return;
+    }
+    showThemeToast(message);
+    setImportTab(null);
   }
 
   useEffect(() => {
@@ -162,8 +178,8 @@ function AppInner() {
   // here — a different browser, device, or cleared site data still loses it
   // with no way back, so the warning below stays as a safety net regardless.
   useEffect(() => {
-    if (wasRestored) showToast('Restored your previous session from this browser.');
-  }, [wasRestored, showToast]);
+    if (wasRestored && !openedFromLink) showToast('Restored your previous session from this browser.');
+  }, [wasRestored, openedFromLink, showToast]);
 
   const totalAssignments = assignmentsFor('dark').size + assignmentsFor('light').size;
   // Distinct colors across both modes — what the Assigned colors panel
@@ -286,7 +302,15 @@ function AppInner() {
       </header>
 
       <div className="top-controls">
-        <PresetPicker onImported={handleThemeApplied} onApplied={handleThemeApplied} language={language} code={code} />
+        <PresetPicker
+          onImported={handleThemeApplied}
+          onApplied={handleThemeApplied}
+          onIconPaired={handleIconPaired}
+          importTab={importTab}
+          onImportTabChange={setImportTab}
+          language={language}
+          code={code}
+        />
 
         <LanguagePicker selected={language} onSelect={handleSelectLanguage} />
       </div>
@@ -372,7 +396,7 @@ function AppInner() {
               open={openSection === 'export'}
               onToggle={() => toggleSection('export')}
             >
-              <ExportPanel />
+              <ExportPanel onSelectIconTheme={() => setImportTab('icon-theme')} />
             </CollapsibleSection>
 
             <CollapsibleSection

@@ -40,17 +40,26 @@ interface PresetPickerProps {
   onImported?: (message: string) => void;
   /** Reports a human-readable success message after a Quick Start preset is applied — mirrors onImported, kept separate since applying and importing are distinct actions worth distinguishing at the call site even though both currently render the same way. */
   onApplied?: (message: string) => void;
+  /** Same as onImported, for pairing an icon theme. Defaults to onImported. */
+  onIconPaired?: (message: string) => void;
+  /** Which import dialog tab is open, or null when it's closed. Owned by the caller so the export panel can open the icon theme tab too. */
+  importTab: ImportTab | null;
+  onImportTabChange: (tab: ImportTab | null) => void;
   /** The app's current sample — passed through to the import dialog so a Marketplace theme previews against code you're already looking at. */
   language: LanguageDef;
   code: string;
 }
 
-export function PresetPicker({ onImported, onApplied, language, code }: PresetPickerProps) {
+export function PresetPicker({
+  onImported,
+  onApplied,
+  onIconPaired = onImported,
+  importTab,
+  onImportTabChange,
+  language,
+  code,
+}: PresetPickerProps) {
   const { hasThemeIn, importTheme } = useAssignments();
-  // Which dialog tab to land on — null means the dialog is closed. Two
-  // separate buttons below drive this so "Search Marketplace" is its own
-  // visible entry point rather than hidden behind "Import theme" first.
-  const [importTab, setImportTab] = useState<ImportTab | null>(null);
   // The preset waiting on confirmation because it would overwrite an
   // existing theme of the same mode — a real modal instead of a timed
   // "click again" state. That pattern looked like the button just didn't
@@ -125,7 +134,7 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
               id="tour-upload"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('upload')}
+              onClick={() => onImportTabChange('upload')}
               title="Import a VS Code theme file (.json or .vsix) to tweak and export as your own"
             >
               <UploadIcon size={15} />
@@ -135,7 +144,7 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
               id="tour-search"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('search')}
+              onClick={() => onImportTabChange('search')}
               title="Search the VS Code Marketplace for a theme to tweak and export as your own — also where you pair an icon theme"
             >
               <SearchIcon size={15} />
@@ -155,7 +164,7 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
               id="tour-gallery"
               type="button"
               className="preset-action-card"
-              onClick={() => setImportTab('gallery')}
+              onClick={() => onImportTabChange('gallery')}
               title="Browse themes other people built here and remix one as your own"
             >
               <GridIcon size={15} />
@@ -175,8 +184,9 @@ export function PresetPicker({ onImported, onApplied, language, code }: PresetPi
         >
           <ImportThemeDialog
             initialTab={importTab}
-            onClose={() => setImportTab(null)}
+            onClose={() => onImportTabChange(null)}
             onImported={(message) => onImported?.(message)}
+            onIconPaired={(message) => onIconPaired?.(message)}
             language={language}
             code={code}
           />
