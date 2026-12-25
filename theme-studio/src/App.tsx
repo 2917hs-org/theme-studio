@@ -284,7 +284,15 @@ function AppInner() {
         <div className="app-brand">
           <svg className="app-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
             <rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="url(#logo-grad)" />
-            <path d="M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="#0b0b0b" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            {inVsCode ? (
+              // The extension's own logo, from vscode-extension/images/icon.svg.
+              <g transform="translate(1.867 1.867) scale(0.03958)">
+                <path d="M154 168L78 256l76 88M358 168l76 88-76 88" stroke="#fff" strokeWidth="38" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M256 142C256 142 188 236 188 290A68 68 0 0 0 324 290C324 236 256 142 256 142Z" fill="#fff" />
+              </g>
+            ) : (
+              <path d="M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="#0b0b0b" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            )}
             <defs>
               <linearGradient id="logo-grad" x1="2.5" y1="2.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#569cd6" />

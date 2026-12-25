@@ -43,7 +43,7 @@ export class StudioPanel implements vscode.Disposable {
       localResourceRoots: [media],
     });
     this.panel = panel;
-    panel.iconPath = vscode.Uri.joinPath(media, 'icon-192.png');
+    panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, 'images', 'icon.png');
     const history = this.themes.onDidChangeHistory(({ canUndo }) => {
       void panel.webview.postMessage({ type: 'undo-state', canUndo } satisfies UndoStateMessage);
     });

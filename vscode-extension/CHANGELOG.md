@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+
+- New logo.
+
 ## 0.8.3
 
 - Fixed the screenshots on the extension page.

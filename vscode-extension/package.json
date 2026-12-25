@@ -2,11 +2,11 @@
   "name": "tintcode",
   "displayName": "TintCode Theme Studio",
   "description": "Design a color theme inside VS Code: color real code, apply it to the whole window with one click, and undo it just as easily.",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "private": true,
   "publisher": "tintcode",
   "license": "MIT",
-  "icon": "media/icon-192.png",
+  "icon": "images/icon.png",
   "galleryBanner": {
     "color": "#0d1117",
     "theme": "dark"
