@@ -23,6 +23,7 @@ import { DEFAULT_THEME_NAME } from './store/defaultThemeName';
 import { dismissTour, hasTourBeenDismissed } from './store/tourStorage';
 import { downloadInFlight } from './vsix/buildVsix';
 import { track } from './analytics/track';
+import { getVsCodeHost } from './vscode/host';
 import { clearShareLinkParam, decodeShareLink, readShareLinkParam, shareLinkThemeNames, shareLinkToImportedTheme, type ShareLinkPayload } from './share/shareLink';
 
 // Monaco is the single largest dependency in this app (its core editor
@@ -34,6 +35,8 @@ const CodeEditor = lazy(() => import('./components/CodeEditor').then((m) => ({ d
 type SectionId = 'inspect' | 'assigned' | 'export' | 'share';
 
 function AppInner() {
+  const host = getVsCodeHost();
+  const inVsCode = host !== null;
   const [language, setLanguage] = useState<LanguageDef>(LANGUAGES[0]);
   const [seed, setSeed] = useState(1);
   const [selection, setSelection] = useState<TokenSelection | null>(null);
@@ -153,9 +156,11 @@ function AppInner() {
   // tour's checkbox uses). Offers the tour rather than opening it outright
   // — a blocking modal on first load interrupts a tool that's largely
   // self-explanatory before the user has done anything to be confused by.
+  // The tour describes the website (downloading, installing), so VS Code
+  // doesn't offer it.
   useEffect(() => {
-    if (!hasTourBeenDismissed()) setShowTourInvite(true);
-  }, []);
+    if (!inVsCode && !hasTourBeenDismissed()) setShowTourInvite(true);
+  }, [inVsCode]);
 
   function startTour() {
     setShowTourInvite(false);
@@ -178,8 +183,10 @@ function AppInner() {
   // here — a different browser, device, or cleared site data still loses it
   // with no way back, so the warning below stays as a safety net regardless.
   useEffect(() => {
-    if (wasRestored && !openedFromLink) showToast('Restored your previous session from this browser.');
-  }, [wasRestored, openedFromLink, showToast]);
+    if (wasRestored && !openedFromLink) {
+      showToast(inVsCode ? 'Restored your previous session.' : 'Restored your previous session from this browser.');
+    }
+  }, [wasRestored, openedFromLink, inVsCode, showToast]);
 
   const totalAssignments = assignmentsFor('dark').size + assignmentsFor('light').size;
   // Distinct colors across both modes — what the Assigned colors panel
@@ -188,7 +195,7 @@ function AppInner() {
   const totalDistinctColors = groupByColor(assignmentsFor('dark')).length + groupByColor(assignmentsFor('light')).length;
 
   useEffect(() => {
-    if (totalAssignments === 0) return;
+    if (inVsCode || totalAssignments === 0) return; // VS Code keeps the session when the tab closes.
     function handleBeforeUnload(e: BeforeUnloadEvent) {
       // Safari, unlike Chrome/Firefox, doesn't cleanly exempt an `<a
       // download>` click from its normal navigation/unload pipeline while a
@@ -200,7 +207,7 @@ function AppInner() {
     }
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [totalAssignments]);
+  }, [inVsCode, totalAssignments]);
 
   const code = useMemo(() => language.generate(seed), [language, seed]);
 
@@ -277,7 +284,15 @@ function AppInner() {
         <div className="app-brand">
           <svg className="app-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
             <rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="url(#logo-grad)" />
-            <path d="M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="#0b0b0b" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            {inVsCode ? (
+              // The extension's own logo, from vscode-extension/images/icon.svg.
+              <g transform="translate(1.867 1.867) scale(0.03958)">
+                <path d="M154 168L78 256l76 88M358 168l76 88-76 88" stroke="#fff" strokeWidth="38" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M256 142C256 142 188 236 188 290A68 68 0 0 0 324 290C324 236 256 142 256 142Z" fill="#fff" />
+              </g>
+            ) : (
+              <path d="M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="#0b0b0b" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            )}
             <defs>
               <linearGradient id="logo-grad" x1="2.5" y1="2.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#569cd6" />
@@ -291,9 +306,20 @@ function AppInner() {
           </div>
         </div>
         <div className="app-topbar-controls">
-          <button className="reset-app-btn" onClick={startTour} title="Replay the guided tour">
-            <CompassIcon size={12} /> Tour
-          </button>
+          {!inVsCode && (
+            <button className="reset-app-btn" onClick={startTour} title="Replay the guided tour">
+              <CompassIcon size={12} /> Tour
+            </button>
+          )}
+          {host && (
+            <button
+              className="reset-app-btn"
+              onClick={() => host.notify({ type: 'restart' })}
+              title="Reload the VS Code window to load a new version of TintCode — the studio reopens with your work"
+            >
+              <RefreshIcon size={12} /> Restart extension
+            </button>
+          )}
           <button id="tour-reset" className="reset-app-btn" onClick={handleResetClick} title="Reset everything back to defaults — no page reload">
             <RotateCcwIcon size={12} /> Reset
           </button>
@@ -391,7 +417,7 @@ function AppInner() {
           <div className="pinned-footer">
             <CollapsibleSection
               id="tour-export"
-              title="Export theme"
+              title={inVsCode ? 'Apply theme' : 'Export theme'}
               icon={<ExportIcon size={14} />}
               open={openSection === 'export'}
               onToggle={() => toggleSection('export')}

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { getVsCodeHost } from '../vscode/host';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -6,6 +7,13 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   error: Error | null;
+}
+
+// A webview can't reload itself, so inside VS Code the extension reopens it.
+function reloadApp() {
+  const host = getVsCodeHost();
+  if (host) host.notify({ type: 'reload' });
+  else window.location.reload();
 }
 
 // Class component because React has no hook equivalent for catching
@@ -31,7 +39,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <div className="app-crash-body">
             {this.state.error.message || 'An unexpected error occurred.'}
           </div>
-          <button className="app-crash-btn" onClick={() => window.location.reload()}>
+          <button className="app-crash-btn" onClick={reloadApp}>
             Reload
           </button>
         </div>

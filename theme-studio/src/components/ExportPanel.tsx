@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAssignments } from '../store/useAssignments';
 import type { ThemeMode } from '../theme/mode';
-import { buildVsixBlobSync, composeAutoThemeName, downloadBlob, slugify } from '../vsix/buildVsix';
+import { buildVsixBlobSync, composeAutoThemeName, describeDirectInstall, downloadBlob, slugify } from '../vsix/buildVsix';
 import { detectOS, installCommandFor } from '../vsix/installCommand';
 import {
   buildSingleFileExport,
@@ -10,8 +10,10 @@ import {
   isSingleFileFormat,
   type ExportFormatId,
 } from '../export/exportFormats';
+import { buildVSCodeTheme } from '../theme/themeBuilder';
+import { getVsCodeHost, useUndoState } from '../vscode/host';
 import { track } from '../analytics/track';
-import { CheckCircleIcon, CopyIcon, ExportIcon } from './icons';
+import { CheckCircleIcon, CopyIcon, ExportIcon, RotateCcwIcon } from './icons';
 
 const MODES: ThemeMode[] = ['dark', 'light'];
 const MODE_LABEL: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light' };
@@ -51,6 +53,16 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   // The browser doesn't change mid-session, so this only ever needs computing once.
   const [detectedOS] = useState(detectOS);
   const [format, setFormat] = useState<ExportFormatId>('vscode');
+  // Set only inside the VS Code extension, which applies and installs themes
+  // itself instead of downloading them.
+  const host = getVsCodeHost();
+  const appliesDirectly = host !== null && format === 'vscode';
+  const [hostAction, setHostAction] = useState<'apply' | 'undo' | 'install' | 'save' | null>(null);
+  const [hostMessage, setHostMessage] = useState<string | null>(null);
+  const undoState = useUndoState();
+  // An undo from the Command Palette makes an "Applied…" message here untrue.
+  // The panel's own actions set their message after this, once VS Code answers.
+  useEffect(() => setHostMessage(null), [undoState]);
 
   useEffect(
     () => () => {
@@ -127,13 +139,10 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   const currentChrome = chromeFor(mode);
   const singleFileFormatReady = isSingleFileFormat(format) && hasEnoughForSingleFileExport(mode, currentAssignments, currentChrome);
 
-  // Synchronous end to end — Safari only honors the anchor `download`
-  // attribute on a blob: URL when the click that triggers it runs with no
-  // async gap beforehand, so nothing here may sit behind an `await`.
-  function buildCurrentVsix(): { blob: Blob; filename: string } {
+  function vsixContents() {
     // The *friendly* label VS Code shows inside the theme itself
     // (package.json displayName, the picker entry) — deliberately separate
-    // from the filename above, and still allowed to fall back to the raw
+    // from the filename below, and still allowed to fall back to the raw
     // product name/'vsts' the way it always has; unlike the filename, nothing
     // requires this to look like a slug.
     const productComponent = (themeNameAutoTracked ? productThemeName : trimmedThemeName) || 'vsts';
@@ -147,6 +156,14 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
       chrome: chromeFor(m),
       ...(themeNameAutoTracked && isMixedPair ? { label: productThemeNameFor(m) ?? `Custom ${MODE_LABEL[m]}` } : {}),
     }));
+    return { productComponent, variants };
+  }
+
+  // Synchronous end to end — Safari only honors the anchor `download`
+  // attribute on a blob: URL when the click that triggers it runs with no
+  // async gap beforehand, so nothing here may sit behind an `await`.
+  function buildCurrentVsix(): { blob: Blob; filename: string } {
+    const { productComponent, variants } = vsixContents();
     const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme);
     // Slugifies the box's *own* text directly, rather than re-deriving a
     // name from productThemeName/pairedIconTheme the way this used to —
@@ -159,6 +176,58 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
     // exact same computation).
     const filename = `${slugify(trimmedThemeName)}.vsix`;
     return { blob, filename };
+  }
+
+  /** Runs one request against VS Code, which answers with the message to show. */
+  async function runInVsCode(action: 'apply' | 'undo' | 'install' | 'save', run: () => Promise<string | null>) {
+    setExportError(null);
+    setHostMessage(null);
+    setHostAction(action);
+    try {
+      setHostMessage(await run());
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setHostAction(null);
+    }
+  }
+
+  function handleApply() {
+    if (!host) return;
+    void runInVsCode('apply', async () => {
+      const themes = exportModes.map((m) => ({
+        mode: m,
+        theme: buildVSCodeTheme(`TintCode ${MODE_LABEL[m]}`, m, assignmentsFor(m), chromeFor(m)),
+      }));
+      return String(await host.request({ type: 'apply-theme', activeMode: mode, themes }));
+    });
+  }
+
+  function handleUndo() {
+    if (!host) return;
+    void runInVsCode('undo', async () => String(await host.request({ type: 'undo-apply' })));
+  }
+
+  function handleInstall() {
+    if (!host) return;
+    void runInVsCode('install', async () => {
+      const { productComponent, variants } = vsixContents();
+      const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme, {
+        version: `1.0.${Math.floor(Date.now() / 1000)}`,
+      });
+      const vsix = new Uint8Array(await blob.arrayBuffer());
+      const { extensionId, themes } = describeDirectInstall(productComponent, variants, pairedIconTheme);
+      return String(await host.request({ type: 'install-theme', activeMode: mode, extensionId, vsix, themes }));
+    });
+  }
+
+  function handleSaveFile() {
+    if (!host || !isSingleFileFormat(format)) return;
+    const file = buildSingleFileExport(format, singleFileThemeName, mode, currentAssignments, currentChrome);
+    void runInVsCode('save', async () => {
+      const saved = await host.request({ type: 'save-file', filename: file.filename, content: file.content });
+      return saved ? 'File saved.' : null;
+    });
   }
 
   function handleExport() {
@@ -285,7 +354,10 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
           <select
             className="export-format-select"
             value={format}
-            onChange={(e) => setFormat(e.target.value as ExportFormatId)}
+            onChange={(e) => {
+              setFormat(e.target.value as ExportFormatId);
+              setHostMessage(null);
+            }}
             aria-label="Export format"
           >
             {EXPORT_FORMATS.map((f) => (
@@ -296,6 +368,29 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
           </select>
         </div>
       </label>
+
+      {appliesDirectly && (
+        <div className="export-apply">
+          <div className="export-apply-row">
+            <button className="export-btn" onClick={handleApply} disabled={!hasColors || hostAction !== null}>
+              <CheckCircleIcon size={15} /> {hostAction === 'apply' ? 'Applying…' : 'Apply to VS Code'}
+            </button>
+            {undoState.canUndo && (
+              <button
+                className="export-btn export-btn-secondary"
+                onClick={handleUndo}
+                disabled={hostAction !== null}
+                title="Go back to how VS Code looked before the last apply"
+              >
+                <RotateCcwIcon size={13} /> {hostAction === 'undo' ? 'Undoing…' : 'Undo'}
+              </button>
+            )}
+          </div>
+          <span className="field-hint">
+            Updates your TintCode theme. To keep this one separately, give it a name and save it.
+          </span>
+        </div>
+      )}
 
       <div className="export-actions">
         <input
@@ -313,11 +408,19 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
           maxLength={60}
         />
         <button
-          className="export-btn"
-          onClick={handleExport}
-          disabled={!canExport || isExporting}
+          className={appliesDirectly ? 'export-btn export-btn-secondary' : 'export-btn'}
+          onClick={host ? (appliesDirectly ? handleInstall : handleSaveFile) : handleExport}
+          disabled={!canExport || isExporting || hostAction !== null}
         >
-          {justExported ? (
+          {appliesDirectly ? (
+            <>
+              <ExportIcon size={15} /> {hostAction === 'install' ? 'Saving…' : 'Save as permanent theme'}
+            </>
+          ) : host ? (
+            <>
+              <ExportIcon size={15} /> {hostAction === 'save' ? 'Saving…' : 'Save file…'}
+            </>
+          ) : justExported ? (
             <>
               <CheckCircleIcon size={15} /> Downloaded
             </>
@@ -329,30 +432,40 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
         </button>
       </div>
 
+      {hostMessage && (
+        <div className="export-host-message" role="status">
+          {hostMessage}
+        </div>
+      )}
+
       <div className="export-hints">
         <span className={`field-hint${hasColors && (!hasValidName || (singleFile && !singleFileFormatReady)) ? ' field-hint-error' : ''}`}>
           {!hasColors
-            ? 'Color at least one token to enable export.'
+            ? `Color at least one token to enable ${appliesDirectly ? 'applying' : 'export'}.`
             : singleFile && !singleFileFormatReady
               ? `Color a few more tokens — a keyword, a string, a function — for a coherent ${formatLabel} palette.`
               : !hasValidName
-                ? 'Give your theme a name to enable export.'
+                ? `Give your theme a name to enable ${appliesDirectly ? 'saving it' : 'export'}.`
                 : singleFile
                   ? `Exporting ${mode === 'dark' ? 'Dark' : 'Light'} as ${formatLabel} — whatever you've colored so far.`
+                  : appliesDirectly
+                    ? `Includes ${exportModes.map((m) => MODE_LABEL[m]).join(' + ')} — whatever you've colored so far.`
                   : exportModes.length > 1
                     ? "Exporting Dark + Light as one extension — VS Code switches between them with your system's dark/light mode."
                     : `Exporting ${MODE_LABEL[exportModes[0]]} — whatever you've colored so far.`}
         </span>
-        {hasValidName && (
+        {hasValidName && !appliesDirectly && (
           <span className="field-hint export-filename-hint">
             Downloads as <span className="export-filename">{singleFile ? singleFileFilename : `${slugify(trimmedThemeName)}.vsix`}</span>
           </span>
         )}
         {!singleFile && pairedIconTheme && (
-          <span className="field-hint">Also installs <b>{pairedIconTheme.displayName}</b> as a recommended icon theme.</span>
+          <span className="field-hint">
+            {appliesDirectly ? 'Saving also' : 'Also'} installs <b>{pairedIconTheme.displayName}</b> as a recommended icon theme.
+          </span>
         )}
         <span className="field-hint">
-          {format === 'vscode' && 'Go to VS Code: Extensions → "…" menu → Install from VSIX…'}
+          {format === 'vscode' && !host && 'Go to VS Code: Extensions → "…" menu → Install from VSIX…'}
           {format === 'windows-terminal' && 'Paste the downloaded JSON into Windows Terminal\'s settings.json, inside the "schemes" array.'}
           {format === 'iterm2' && 'In iTerm2: Preferences → Profiles → Colors → Color Presets… → Import…, then select the downloaded file.'}
           {format === 'zed' && (

@@ -1,0 +1,13 @@
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!images/icon.png
+!out/extension.js
+!themes/*.json
+!media/vscode.html
+!media/icon-192.png
+!media/assets/**
+!media/grammars/**
+!media/wasm/**

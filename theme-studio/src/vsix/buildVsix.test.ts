@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildExportSlug, buildVsixBlob, composeAutoThemeName, slugify } from './buildVsix'
+import { buildExportSlug, buildVsixBlob, buildVsixBlobSync, composeAutoThemeName, describeDirectInstall, slugify } from './buildVsix'
 
 const MATERIAL_ICON_THEME = {
   publisherName: 'pkief',
@@ -222,5 +222,30 @@ describe('buildVsixBlob', () => {
       'extension/package.json',
       'extension/themes/dark.json',
     ])
+  })
+})
+
+describe('describeDirectInstall', () => {
+  const variants = [{ mode: 'dark' as const, assignments: new Map([['keyword', '#ff0000']]) }]
+  const idFor = (name: string) => describeDirectInstall(name, variants).extensionId
+
+  it('keeps plain names readable, whatever their case', () => {
+    expect(idFor('My Theme')).toBe('vscode-theme-studio.vsts-my-theme')
+    expect(idFor('my theme')).toBe(idFor('My Theme'))
+  })
+
+  it('gives names that differ only in dropped characters their own extension', () => {
+    const names = ['日本語', '🎨', 'テーマ 1', '夜 1', 'C++', 'C#', 'C']
+    expect(new Set(names.map(idFor)).size).toBe(names.length)
+    for (const name of names) expect(idFor(name)).toMatch(/^[a-z0-9-]+\.[a-z0-9-]+$/)
+  })
+
+  it('matches the ids inside the .vsix it describes', async () => {
+    const blob = buildVsixBlobSync('日本語', variants, null, { version: '1.0.1' })
+    const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+    const pkg = JSON.parse(strFromU8(files['extension/package.json']))
+    const { extensionId, themes } = describeDirectInstall('日本語', variants)
+    expect(`${pkg.publisher}.${pkg.name}`).toBe(extensionId)
+    expect(pkg.contributes.themes[0].id).toBe(themes[0].id)
   })
 })

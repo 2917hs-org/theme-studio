@@ -133,10 +133,47 @@ const PUBLISHER = 'vscode-theme-studio';
 const HOMEPAGE = 'https://www.tintcode.com/';
 const REPOSITORY = 'https://github.com/2917hs-org/theme-studio';
 
-function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Uint8Array | null, pairedIconTheme?: PairedIconTheme | null): Blob {
-  if (variants.length === 0) throw new Error('buildVsixBlob requires at least one theme variant.');
+/** For a .vsix the VS Code extension installs itself, rather than one the user downloads. */
+export interface DirectInstallOptions {
+  /** Has to go up on every install — VS Code treats a repeated version as already installed. */
+  version: string;
+}
+
+// Saving under a new name has to add a theme, never replace another one, but a
+// slug drops everything outside a-z and 0-9: "日本語" and "🎨" would both become
+// "custom-theme". Names that lose something get a hash to stay apart. Website
+// downloads keep the plain slug, so exporting again still updates a theme
+// someone already installed.
+function directInstallSlug(themeName: string, pairedIconTheme?: PairedIconTheme | null): string {
   const slug = buildExportSlug(themeName, pairedIconTheme);
+  const name = themeName.trim().toLowerCase();
+  if (slugify(name) === name.replace(/\s+/g, '-')) return slug;
+  let hash = 0;
+  for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  return `${slug}-${hash.toString(36)}`;
+}
+
+/** What a direct install needs to find its themes again: the extension's id, and the id VS Code's settings use for each theme. */
+export function describeDirectInstall(
+  themeName: string,
+  variants: ThemeVariant[],
+  pairedIconTheme?: PairedIconTheme | null,
+): { extensionId: string; themes: Array<{ mode: ThemeMode; id: string }> } {
+  const slug = directInstallSlug(themeName, pairedIconTheme);
+  return { extensionId: `${PUBLISHER}.${slug}`, themes: variants.map(({ mode }) => ({ mode, id: `${slug}-${mode}` })) };
+}
+
+function assembleVsix(
+  themeName: string,
+  variants: ThemeVariant[],
+  iconBytes: Uint8Array | null,
+  pairedIconTheme?: PairedIconTheme | null,
+  directInstall?: DirectInstallOptions,
+): Blob {
+  if (variants.length === 0) throw new Error('buildVsixBlob requires at least one theme variant.');
+  const slug = (directInstall ? directInstallSlug : buildExportSlug)(themeName, pairedIconTheme);
   const multiple = variants.length > 1;
+  const version = directInstall?.version ?? '1.0.0';
   const labelFor = ({ mode, label }: ThemeVariant) => label ?? (multiple ? `${themeName} ${MODE_LABEL[mode]}` : themeName);
   // VS Code stores a theme choice by `id` when there is one, else by label.
   // The defaults below need the id: a label like "Tokyo Night" can also
@@ -154,7 +191,7 @@ function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Ui
     name: slug,
     displayName: themeName,
     description: `A custom color theme generated with VS Code Theme Studio${multiple ? ' (Dark + Light).' : '.'}`,
-    version: '1.0.0',
+    version,
     publisher: PUBLISHER,
     engines: { vscode: '^1.74.0' },
     categories: ['Themes'],
@@ -167,7 +204,7 @@ function assembleVsix(themeName: string, variants: ThemeVariant[], iconBytes: Ui
     ...(iconThemeId ? { extensionPack: [iconThemeId] } : {}),
     contributes: {
       themes: variants.map((variant) => ({
-        ...(multiple ? { id: themeIdFor(variant.mode) } : {}),
+        ...(multiple || directInstall ? { id: themeIdFor(variant.mode) } : {}),
         label: labelFor(variant),
         uiTheme: variant.mode === 'dark' ? 'vs-dark' : 'vs',
         path: `./themes/${variant.mode}.json`,
@@ -209,7 +246,7 @@ Open \`${themeName}\` in [Theme Studio](${HOMEPAGE}) to keep adjusting it, then 
 
   const changelog = `# Changelog
 
-## 1.0.0
+## ${version}
 
 Initial release, generated with [VS Code Theme Studio](${HOMEPAGE}).
 `;
@@ -225,7 +262,7 @@ Initial release, generated with [VS Code Theme Studio](${HOMEPAGE}).
   const vsixManifest = `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="${slug}" Version="1.0.0" Publisher="${PUBLISHER}"/>
+    <Identity Language="en-US" Id="${slug}" Version="${version}" Publisher="${PUBLISHER}"/>
     <DisplayName>${escapeXml(themeName)}</DisplayName>
     <Description xml:space="preserve">${escapeXml(packageJson.description)}</Description>
     <Tags>theme,color-theme</Tags>
@@ -291,8 +328,13 @@ export async function buildVsixBlob(themeName: string, variants: ThemeVariant[],
 // `iconBytesResolved` above for why that matters on Safari). Reads whatever
 // icon bytes have settled by now, shipping without one if the fetch is
 // still in flight rather than blocking the export on it.
-export function buildVsixBlobSync(themeName: string, variants: ThemeVariant[], pairedIconTheme?: PairedIconTheme | null): Blob {
-  return assembleVsix(themeName, variants, iconBytesResolved, pairedIconTheme);
+export function buildVsixBlobSync(
+  themeName: string,
+  variants: ThemeVariant[],
+  pairedIconTheme?: PairedIconTheme | null,
+  directInstall?: DirectInstallOptions,
+): Blob {
+  return assembleVsix(themeName, variants, iconBytesResolved, pairedIconTheme, directInstall);
 }
 
 // Set for the duration of the download click below (through its deferred

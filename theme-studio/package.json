@@ -26,6 +26,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:vscode": "tsc -b && vite build --config vite.vscode.config.ts",
     "build:gh-pages": "tsc -b && vite build --base=/theme-studio/",
     "lint": "oxlint",
     "preview": "vite preview",
