@@ -1,0 +1,132 @@
+{
+  "name": "tintcode",
+  "displayName": "TintCode Theme Studio",
+  "description": "Design a color theme inside VS Code: color real code, apply it to the whole window with one click, and undo it just as easily.",
+  "version": "0.8.4",
+  "private": true,
+  "publisher": "tintcode",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
+  "homepage": "https://www.tintcode.com/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/2917hs-org/theme-studio.git",
+    "directory": "vscode-extension"
+  },
+  "bugs": {
+    "url": "https://github.com/2917hs-org/theme-studio/issues"
+  },
+  "qna": "https://github.com/2917hs-org/theme-studio/issues",
+  "categories": [
+    "Themes"
+  ],
+  "keywords": [
+    "theme",
+    "color-theme",
+    "theme editor",
+    "theme generator",
+    "theme maker",
+    "customize",
+    "colors",
+    "dark theme",
+    "light theme",
+    "syntax highlighting"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./out/extension.js",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "tintcode.openStudio",
+        "title": "Open Studio",
+        "category": "TintCode"
+      },
+      {
+        "command": "tintcode.undoApply",
+        "title": "Undo Last Apply",
+        "category": "TintCode"
+      },
+      {
+        "command": "tintcode.restart",
+        "title": "Restart Extension",
+        "category": "TintCode"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "tintcode.openStudio",
+        "key": "ctrl+k ctrl+shift+t",
+        "mac": "cmd+k cmd+shift+t"
+      },
+      {
+        "command": "tintcode.undoApply",
+        "key": "ctrl+k ctrl+shift+z",
+        "mac": "cmd+k cmd+shift+z"
+      }
+    ],
+    "configuration": {
+      "title": "TintCode",
+      "properties": {
+        "tintcode.showStatusBarButton": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the TintCode button in the status bar. The studio always opens from the Command Palette too."
+        },
+        "tintcode.undoSteps": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "How many applies TintCode remembers, so you can undo them."
+        }
+      }
+    },
+    "themes": [
+      {
+        "id": "tintcode-dark",
+        "label": "TintCode Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/dark.json",
+        "_watch": true
+      },
+      {
+        "id": "tintcode-light",
+        "label": "TintCode Light",
+        "uiTheme": "vs",
+        "path": "./themes/light.json",
+        "_watch": true
+      }
+    ]
+  },
+  "scripts": {
+    "build": "npm run build:studio && node scripts/build.mjs",
+    "build:studio": "npm --prefix ../theme-studio run build:vscode",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --baseContentUrl https://github.com/2917hs-org/theme-studio/blob/release-vscode-extension/vscode-extension --baseImagesUrl https://github.com/2917hs-org/theme-studio/raw/release-vscode-extension/vscode-extension --out tintcode.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.2"
+  }
+}

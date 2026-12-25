@@ -2,7 +2,7 @@
   "name": "theme-studio",
   "private": true,
   "version": "1.0.0",
-  "description": "Assign your own colors to real syntax categories across 13 languages and export a genuinely installable VS Code theme extension — no JSON editing, ever.",
+  "description": "Assign your own colors to real syntax categories across 17 languages and export a genuinely installable VS Code theme extension — no JSON editing, ever.",
   "keywords": [
     "vscode",
     "theme",
@@ -26,6 +26,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:vscode": "tsc -b && vite build --config vite.vscode.config.ts",
     "build:gh-pages": "tsc -b && vite build --base=/theme-studio/",
     "lint": "oxlint",
     "preview": "vite preview",

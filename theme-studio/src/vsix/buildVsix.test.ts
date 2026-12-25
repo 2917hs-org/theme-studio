@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildExportSlug, buildVsixBlob, composeAutoThemeName, slugify } from './buildVsix'
+import { buildExportSlug, buildVsixBlob, buildVsixBlobSync, composeAutoThemeName, describeDirectInstall, slugify } from './buildVsix'
 
 const MATERIAL_ICON_THEME = {
   publisherName: 'pkief',
@@ -13,6 +13,32 @@ const MATERIAL_ICON_THEME = {
 async function unzip(blob: Blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   return unzipSync(bytes)
+}
+
+// A real (if trivial) PNG data URL — see previewImage.test.ts for why a
+// stub is needed at all: jsdom ships no canvas backend, so
+// renderThemePreviewPng's `canvas.getContext('2d')` returns null unless
+// stubbed, which is exactly the "ships without a preview" fallback path
+// the tests below that *don't* call this are exercising.
+const PNG_1X1_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
+function stubCanvasRendering() {
+  const ctx = {
+    fillStyle: '',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    fillRect: vi.fn(),
+    fillText: vi.fn(),
+    measureText: vi.fn(() => ({ width: 7 })),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+    scale: vi.fn(),
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(`data:image/png;base64,${PNG_1X1_BASE64}`)
 }
 
 describe('slugify', () => {
@@ -222,5 +248,54 @@ describe('buildVsixBlob', () => {
       'extension/package.json',
       'extension/themes/dark.json',
     ])
+  })
+
+  describe('with a canvas backend available', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('embeds a preview PNG per variant in the README as a data URI, not a bundled-file link', async () => {
+      // A relative link to a bundled file (e.g. `previews/dark.png`) shows
+      // as a broken image in VS Code's Details tab for a locally-installed
+      // .vsix — see pngBytesToDataUri's doc comment. Only a self-contained
+      // data URI renders there.
+      stubCanvasRendering()
+      const blob = await buildVsixBlob('Midnight', [
+        { mode: 'dark', assignments: new Map([['keyword.control', '#ff0000']]) },
+        { mode: 'light', assignments: new Map([['keyword.control', '#0000ff']]) },
+      ])
+      const files = await unzip(blob)
+      expect(Object.keys(files).some((name) => name.startsWith('extension/previews/'))).toBe(false)
+
+      const readme = strFromU8(files['extension/README.md'])
+      expect(readme).toContain('![Midnight Dark preview](data:image/png;base64,')
+      expect(readme).toContain('![Midnight Light preview](data:image/png;base64,')
+    })
+  })
+})
+
+describe('describeDirectInstall', () => {
+  const variants = [{ mode: 'dark' as const, assignments: new Map([['keyword', '#ff0000']]) }]
+  const idFor = (name: string) => describeDirectInstall(name, variants).extensionId
+
+  it('keeps plain names readable, whatever their case', () => {
+    expect(idFor('My Theme')).toBe('vscode-theme-studio.vsts-my-theme')
+    expect(idFor('my theme')).toBe(idFor('My Theme'))
+  })
+
+  it('gives names that differ only in dropped characters their own extension', () => {
+    const names = ['日本語', '🎨', 'テーマ 1', '夜 1', 'C++', 'C#', 'C']
+    expect(new Set(names.map(idFor)).size).toBe(names.length)
+    for (const name of names) expect(idFor(name)).toMatch(/^[a-z0-9-]+\.[a-z0-9-]+$/)
+  })
+
+  it('matches the ids inside the .vsix it describes', async () => {
+    const blob = buildVsixBlobSync('日本語', variants, null, { version: '1.0.1' })
+    const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+    const pkg = JSON.parse(strFromU8(files['extension/package.json']))
+    const { extensionId, themes } = describeDirectInstall('日本語', variants)
+    expect(`${pkg.publisher}.${pkg.name}`).toBe(extensionId)
+    expect(pkg.contributes.themes[0].id).toBe(themes[0].id)
   })
 })
