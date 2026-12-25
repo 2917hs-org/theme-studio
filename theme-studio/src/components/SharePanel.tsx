@@ -56,7 +56,7 @@ interface SharePanelProps {
 }
 
 export function SharePanel({ onCopied }: SharePanelProps) {
-  const { mode, themeName, productThemeName, assignmentsFor, chromeFor, pairedIconTheme } = useAssignments();
+  const { mode, themeName, productThemeName, productThemeNameFor, assignmentsFor, chromeFor, pairedIconTheme } = useAssignments();
   const [justCopied, setJustCopied] = useState(false);
   // Only shown if the clipboard write itself fails (permission denied,
   // unsupported browser) — the link is still right there to select by hand,
@@ -74,6 +74,7 @@ export function SharePanel({ onCopied }: SharePanelProps) {
       mode,
       themeName,
       productThemeName,
+      productThemeNames: { dark: productThemeNameFor('dark'), light: productThemeNameFor('light') },
       assignments: {
         dark: [...assignmentsFor('dark').entries()],
         light: [...assignmentsFor('light').entries()],

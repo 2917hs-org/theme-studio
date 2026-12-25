@@ -9,6 +9,7 @@ import { AssignmentsContext } from './assignmentsContextCore';
 
 export type { ChromeOverride };
 
+const MODES: ThemeMode[] = ['dark', 'light'];
 const MAX_RECENT_COLORS = 12;
 // Debounced so dragging a color picker (which fires setColor continuously)
 // doesn't write to localStorage on every frame.
@@ -21,6 +22,12 @@ function emptyAssignmentsByMode(): Record<ThemeMode, Map<string, string>> {
 function emptyChromeByMode(): Record<ThemeMode, ChromeOverride> {
   return { dark: {}, light: {} };
 }
+
+function emptyNamesByMode(): Record<ThemeMode, string | null> {
+  return { dark: null, light: null };
+}
+
+const otherMode = (m: ThemeMode): ThemeMode => (m === 'dark' ? 'light' : 'dark');
 
 export function AssignmentsProvider({ children }: { children: ReactNode }) {
   // Read once, synchronously, before any state initializes — every useState
@@ -36,13 +43,15 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
       : emptyAssignmentsByMode(),
   );
   const [themeName, setThemeName] = useState(restored?.themeName ?? DEFAULT_THEME_NAME);
-  // A restored session's saved `themeName` is treated as already-customized
-  // text, never auto-fill fodder — only a genuinely empty restore (or no
-  // restore at all) starts out auto-tracking.
-  const [themeNameAutoTracked, setThemeNameAutoTracked] = useState(() => !restored?.themeName);
-  // Never persisted — see ExportPanel.tsx's auto-fill effect for how this
-  // pairs with `themeNameAutoTracked` above.
-  const [productThemeName, setProductThemeName] = useState<string | null>(null);
+  // Sessions saved before this flag was persisted can't say whether their
+  // `themeName` was typed or auto-filled, so it's treated as typed.
+  const [themeNameAutoTracked, setThemeNameAutoTracked] = useState(
+    () => restored?.themeNameAutoTracked ?? !restored?.themeName,
+  );
+  const [productNamesByMode, setProductNamesByMode] = useState<Record<ThemeMode, string | null>>(() => ({
+    ...emptyNamesByMode(),
+    ...restored?.productThemeNames,
+  }));
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [chromeByMode, setChromeByMode] = useState<Record<ThemeMode, ChromeOverride>>(() =>
     restored ? { dark: restored.chrome.dark ?? {}, light: restored.chrome.light ?? {} } : emptyChromeByMode(),
@@ -93,18 +102,49 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
 
   const chromeFor = useCallback((m: ThemeMode) => chromeByMode[m], [chromeByMode]);
 
-  const importTheme = useCallback((theme: ImportedTheme) => {
-    setProductThemeName(theme.name);
-    // Start from empty, not from the previous state — a theme with only a
-    // dark variant (most Marketplace themes) must still clear light, not
-    // leave whatever was there from a theme imported earlier.
-    setAssignmentsByMode(() => {
-      const next = emptyAssignmentsByMode();
+  const hasThemeIn = useCallback(
+    (m: ThemeMode) => assignmentsByMode[m].size > 0 || Boolean(chromeByMode[m].background || chromeByMode[m].foreground),
+    [assignmentsByMode, chromeByMode],
+  );
+
+  const productThemeNameFor = useCallback((m: ThemeMode) => productNamesByMode[m], [productNamesByMode]);
+
+  const setProductThemeName = useCallback((name: string | null, targetMode?: ThemeMode) => {
+    setProductNamesByMode((prev) => (targetMode ? { ...prev, [targetMode]: name } : { dark: name, light: name }));
+  }, []);
+
+  // A slot emptied color by color keeps its name in state, so names only
+  // count while their mode is filled — unless nothing is, when there's no
+  // filled slot to prefer.
+  const productThemeName = useMemo(() => {
+    const filled = MODES.filter(hasThemeIn);
+    const names = (filled.length > 0 ? filled : MODES).map((m) => productNamesByMode[m]).filter((n) => n !== null);
+    return names.length > 0 ? [...new Set(names)].join(' + ') : null;
+  }, [hasThemeIn, productNamesByMode]);
+
+  const removeTheme = useCallback(
+    (m: ThemeMode) => {
+      setAssignmentsByMode((prev) => ({ ...prev, [m]: new Map() }));
+      setChromeByMode((prev) => ({ ...prev, [m]: {} }));
+      setProductNamesByMode((prev) => ({ ...prev, [m]: null }));
+      if (hasThemeIn(otherMode(m))) setMode(otherMode(m));
+    },
+    [hasThemeIn],
+  );
+
+  const importTheme = useCallback((theme: ImportedTheme, { replaceAll = false }: { replaceAll?: boolean } = {}) => {
+    setProductNamesByMode((prev) => {
+      const next = replaceAll ? emptyNamesByMode() : { ...prev };
+      for (const variant of theme.variants) next[variant.mode] = theme.name;
+      return next;
+    });
+    setAssignmentsByMode((prev) => {
+      const next = replaceAll ? emptyAssignmentsByMode() : { ...prev };
       for (const variant of theme.variants) next[variant.mode] = variant.assignments;
       return next;
     });
-    setChromeByMode(() => {
-      const next = emptyChromeByMode();
+    setChromeByMode((prev) => {
+      const next = replaceAll ? emptyChromeByMode() : { ...prev };
       for (const variant of theme.variants) next[variant.mode] = variant.chrome;
       return next;
     });
@@ -121,7 +161,7 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
     setChromeByMode(emptyChromeByMode());
     setThemeName(DEFAULT_THEME_NAME);
     setThemeNameAutoTracked(true);
-    setProductThemeName(null);
+    setProductNamesByMode(emptyNamesByMode());
     setRecentColors([]);
     setPairedIconTheme(null);
     clearPersistedTheme();
@@ -148,12 +188,14 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
         },
         chrome: chromeByMode,
         pairedIconTheme,
+        productThemeNames: productNamesByMode,
+        themeNameAutoTracked,
       });
     }, PERSIST_DEBOUNCE_MS);
     return () => {
       if (persistTimeoutRef.current) clearTimeout(persistTimeoutRef.current);
     };
-  }, [mode, themeName, assignmentsByMode, chromeByMode, pairedIconTheme]);
+  }, [mode, themeName, assignmentsByMode, chromeByMode, pairedIconTheme, productNamesByMode, themeNameAutoTracked]);
 
   const value = useMemo(
     () => ({
@@ -164,11 +206,14 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
       chrome: chromeByMode[mode],
       chromeFor,
       setChrome,
+      hasThemeIn,
+      removeTheme,
       themeName,
       setThemeName,
       themeNameAutoTracked,
       setThemeNameAutoTracked,
       productThemeName,
+      productThemeNameFor,
       setProductThemeName,
       setColor,
       clearColor,
@@ -188,9 +233,13 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
       chromeByMode,
       chromeFor,
       setChrome,
+      hasThemeIn,
+      removeTheme,
       themeName,
       themeNameAutoTracked,
       productThemeName,
+      productThemeNameFor,
+      setProductThemeName,
       setColor,
       clearColor,
       clearAllColors,

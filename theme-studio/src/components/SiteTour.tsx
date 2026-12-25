@@ -56,6 +56,11 @@ const STEPS: TourStep[] = [
     body: 'Once a token is selected, color it here — hex, the picker, or a quick palette. It applies to the editor instantly.',
   },
   {
+    targetId: 'tour-theme-pair',
+    title: 'One theme, or a dark and light pair',
+    body: 'Pick a dark theme, a light one, or both. Export both and VS Code switches between them with your system. Click one to edit it, or remove it here.',
+  },
+  {
     targetId: 'tour-mode-switcher',
     title: 'Set a background color',
     body: "The code snippet's own background — separate from your OS/browser theme. Pick a dark or light color and the rest follows automatically.",
@@ -63,7 +68,7 @@ const STEPS: TourStep[] = [
   {
     targetId: 'tour-export',
     title: 'Export a real theme',
-    body: "When you're happy, export it — an installable VS Code .vsix bundling both modes, or a single-file theme for Windows Terminal, iTerm2, or Zed. Pick a format from the dropdown.",
+    body: "When you're happy, export it — an installable VS Code .vsix with your dark theme, light theme, or both, or a single-file theme for Windows Terminal, iTerm2, or Zed. Pick a format from the dropdown.",
   },
   {
     targetId: 'tour-share',

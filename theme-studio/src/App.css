@@ -688,6 +688,100 @@ button {
   margin-bottom: 0;
 }
 
+.theme-pair {
+  margin-bottom: 14px;
+}
+
+.theme-pair-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.theme-pair-slot {
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition);
+}
+
+.theme-pair-slot:not(.theme-pair-slot-empty):hover {
+  border-color: var(--hover-border);
+}
+
+.theme-pair-slot.theme-pair-slot-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.theme-pair-slot-empty {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-style: dashed;
+}
+
+.theme-pair-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 8px 10px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-pair-mode {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.theme-pair-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.theme-pair-slot-empty .theme-pair-name {
+  color: var(--text-faint);
+}
+
+.theme-pair-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-pair-remove {
+  flex: none;
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 8px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+
+.theme-pair-remove:hover {
+  color: var(--danger-text-strong);
+}
+
 /* Export and Share sit below the collapsible sections, always expanded —
    neither is optional exploration the way Inspect/Assigned colors are, so
    hiding them behind a toggle just adds a click. The sticky position keeps
@@ -1199,12 +1293,29 @@ button {
 }
 
 .export-theme-summary-value {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
+}
+
+.export-theme-summary-link {
+  flex: none;
+  margin-left: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.export-theme-summary-link:hover {
+  color: var(--accent-hover);
 }
 
 .field-label {
@@ -1262,6 +1373,13 @@ button {
 
 .assignments-summary {
   margin-bottom: 6px;
+}
+
+.assignments-mode-heading {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim);
 }
 
 .assignments-summary-hint {
@@ -1950,9 +2068,9 @@ button {
   padding: 14px 16px 0;
   flex: none;
   border-bottom: 1px solid var(--border);
-  /* Five tabs is a tight fit at the narrow (Upload) dialog width — this is
+  /* Four tabs is a tight fit at the narrow (Upload) dialog width — this is
      a defensive fallback (scroll, don't wrap or clip) for a longer label,
-     a wider font, or a future sixth tab, not something the common case
+     a wider font, or a future fifth tab, not something the common case
      should ever need. */
   overflow-x: auto;
   scrollbar-width: thin;
@@ -2022,8 +2140,7 @@ button {
   transition: background var(--transition), border-color var(--transition), color var(--transition);
 }
 
-.import-upload-dropzone:hover:not(:disabled),
-.import-upload-dropzone-active {
+.import-upload-dropzone:hover:not(:disabled) {
   background: var(--hover-bg);
   border-color: var(--accent);
   color: var(--text);
@@ -2044,76 +2161,6 @@ button {
   font-size: 11.5px;
   text-align: center;
   max-width: 280px;
-}
-
-/* ---------- Import: Image tab ---------- */
-
-/* Plain text suggestions, not real thumbnails — showing actual sample
-   images would mean bundling binary assets (or fetching them, which this
-   feature deliberately never does) just for an empty-state hint. */
-.image-theme-idea-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.image-theme-idea {
-  font-size: 10.5px;
-  color: var(--text-faint);
-  background: var(--bg-raised);
-  border: 1px solid var(--border-soft);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
-.image-theme-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.image-theme-chips {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.image-theme-chip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.image-theme-chip-label {
-  font-size: 12.5px;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.image-theme-apply-btn {
-  width: 100%;
-}
-
-.image-theme-retry-btn {
-  background: transparent;
-  border: 1px solid var(--text-dim);
-  color: var(--text-dim);
-  border-radius: var(--radius-sm);
-  padding: 4px 10px;
-  font-family: inherit;
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background var(--transition);
-}
-
-.image-theme-retry-btn:hover {
-  background: var(--hover-bg);
-}
-
-.image-theme-retry-btn-secondary {
-  align-self: center;
 }
 
 /* ---------- Import: Marketplace search tab ---------- */
@@ -2168,8 +2215,7 @@ button {
     align-items: stretch;
   }
 
-  .marketplace-results,
-  .image-theme-controls {
+  .marketplace-results {
     flex: 0 0 260px;
   }
 
@@ -2772,5 +2818,232 @@ button {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------- Describe-a-theme dialog ---------- */
+
+.describe-dialog {
+  max-width: 760px;
+  max-height: min(760px, 94vh);
+}
+
+.describe-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.describe-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-inset);
+  color: var(--text-strong);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.describe-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.describe-vibes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.describe-chip {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+
+.describe-chip:hover {
+  color: var(--text-strong);
+  border-color: var(--accent);
+}
+
+.describe-chip-active,
+.describe-chip-active:hover {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--hover-bg);
+}
+
+.describe-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.describe-results {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.describe-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.describe-option {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--transition), transform 100ms ease;
+}
+
+.describe-option:hover {
+  border-color: var(--hover-border);
+}
+
+.describe-option-selected,
+.describe-option-selected:hover {
+  border-color: var(--accent);
+}
+
+.describe-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.describe-swatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+}
+
+.describe-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.describe-option-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  padding: 0 2px;
+}
+
+/* The preview is the real editor sample, tokenized by the real grammar
+   (see ThemePreview). It reserves room for 20+ lines up front so switching
+   options or languages never makes the dialog jump. */
+.describe-preview {
+  min-width: 0;
+  min-height: 404px;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.describe-preview .theme-preview-code {
+  flex: 1;
+  min-width: 0;
+  max-height: 460px;
+}
+
+@media (max-width: 640px) {
+  .describe-results {
+    grid-template-columns: 1fr;
+  }
+
+  .describe-options {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .describe-option {
+    flex: 1 1 120px;
+  }
+
+  .describe-summary {
+    flex-basis: 100%;
+  }
+
+  .describe-preview .theme-preview-code {
+    font-size: 10.5px;
+  }
+}
+
+.describe-summary {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.describe-check {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Footer stays put while the body scrolls, so "Use this theme" is always reachable on a short window. */
+.describe-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.describe-warning {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.describe-footer .confirm-confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.describe-footer .confirm-actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .describe-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .describe-footer .confirm-actions {
+    justify-content: stretch;
+  }
+
+  .describe-footer .confirm-actions button {
+    flex: 1;
+  }
+
+  .describe-warning {
+    text-align: center;
   }
 }
