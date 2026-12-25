@@ -3,6 +3,7 @@ import type { ThemeMode } from '../theme/mode';
 import type { ChromeOverride } from '../theme/chrome';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
 import type { ImportedTheme, ImportedVariant } from '../theme/importTheme';
+import { getVsCodeHost } from '../vscode/host';
 
 const SHARE_LINK_PARAM = 't';
 
@@ -89,9 +90,13 @@ export function decodeShareLink(encoded: string): DecodeShareLinkResult {
   return { ok: true, payload: parsed };
 }
 
+// A webview's own address means nothing outside VS Code, so links made there
+// open on the public site.
+const PUBLIC_SITE = 'https://www.tintcode.com/';
+
 /** The shareable URL for `payload` — same origin+base the app is actually running on (GitHub Pages subpath, custom domain, or localhost), consistent with SharePanel's other share links. */
 export function buildShareLink(payload: Omit<ShareLinkPayload, 'schemaVersion'>): string {
-  const base = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const base = getVsCodeHost() ? PUBLIC_SITE : `${window.location.origin}${import.meta.env.BASE_URL}`;
   return `${base}?${SHARE_LINK_PARAM}=${encodeShareLink(payload)}`;
 }
 

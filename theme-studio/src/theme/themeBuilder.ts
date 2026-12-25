@@ -2,6 +2,7 @@ import type * as monaco from 'monaco-editor';
 import { baselineColorsFor, defaultForegroundFor, isolatedForegroundFor } from './baseline';
 import type { ChromeOverride } from './chrome';
 import type { ThemeMode } from './mode';
+import { editorColorsFor, workbenchColorsFor } from './workbenchColors';
 
 export interface VSCodeTheme {
   name: string;
@@ -23,7 +24,11 @@ export function buildVSCodeTheme(
   return {
     name,
     type: mode,
-    colors: { ...baselineColorsFor(mode, chrome) },
+    colors: {
+      ...workbenchColorsFor(mode, assignments, chrome),
+      ...baselineColorsFor(mode, chrome),
+      ...editorColorsFor(mode, assignments, chrome),
+    },
     tokenColors: [
       { name: 'Default', scope: ['source'], settings: { foreground: defaultForegroundFor(mode, chrome) } },
       ...[...assignments.entries()].map(([scope, color]) => ({
@@ -60,6 +65,6 @@ export function buildMonacoTheme(
         foreground: color.replace('#', ''),
       })),
     ],
-    colors: { ...baselineColorsFor(mode, chrome) },
+    colors: { ...baselineColorsFor(mode, chrome), ...editorColorsFor(mode, assignments, chrome) },
   };
 }

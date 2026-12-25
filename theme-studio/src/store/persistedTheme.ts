@@ -1,6 +1,7 @@
 import type { ChromeOverride } from '../theme/chrome';
 import type { ThemeMode } from '../theme/mode';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
+import { getVsCodeHost } from '../vscode/host';
 
 const STORAGE_KEY = 'theme-studio:autosave:v1';
 // A session left untouched this long is treated as abandoned — the next
@@ -50,9 +51,12 @@ function isValidEnvelope(v: unknown): v is StoredEnvelope {
  * Reads the autosaved session, if any. Never throws — a missing, disabled,
  * or corrupted store just means starting fresh. A session older than
  * SESSION_TTL_MS is treated the same way — stale drafts are discarded
- * rather than resumed.
+ * rather than resumed. Inside VS Code the extension keeps the session
+ * instead, and it never expires: it's the source of the applied theme.
  */
 export function loadPersistedTheme(): PersistedTheme | null {
+  const host = getVsCodeHost();
+  if (host) return isValidState(host.initialState) ? host.initialState : null;
   let raw: string | null;
   try {
     raw = localStorage.getItem(STORAGE_KEY);
@@ -75,6 +79,11 @@ export function loadPersistedTheme(): PersistedTheme | null {
 
 /** Fails silently — autosave is a convenience, not a guarantee, so a full quota or disabled storage shouldn't surface an error to the user. */
 export function savePersistedTheme(state: PersistedTheme): void {
+  const host = getVsCodeHost();
+  if (host) {
+    host.notify({ type: 'save-state', state });
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), state }));
   } catch {
@@ -83,6 +92,11 @@ export function savePersistedTheme(state: PersistedTheme): void {
 }
 
 export function clearPersistedTheme(): void {
+  const host = getVsCodeHost();
+  if (host) {
+    host.notify({ type: 'save-state', state: null });
+    return;
+  }
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {

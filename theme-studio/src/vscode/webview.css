@@ -1,0 +1,5 @@
+/* VS Code injects its own defaults into every webview, including side padding
+   on <body> that would inset the whole app. */
+html body {
+  padding: 0;
+}
