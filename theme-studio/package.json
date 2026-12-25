@@ -2,7 +2,7 @@
   "name": "theme-studio",
   "private": true,
   "version": "1.0.0",
-  "description": "Assign your own colors to real syntax categories across 13 languages and export a genuinely installable VS Code theme extension — no JSON editing, ever.",
+  "description": "Assign your own colors to real syntax categories across 17 languages and export a genuinely installable VS Code theme extension — no JSON editing, ever.",
   "keywords": [
     "vscode",
     "theme",

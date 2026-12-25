@@ -20,7 +20,7 @@ None — this action only reads the checked-out workspace and runs local npm scr
 ## Example
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
 - uses: ./.github/actions/verify
   with:
     node-version: '24'

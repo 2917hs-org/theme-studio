@@ -15,6 +15,32 @@ async function unzip(blob: Blob) {
   return unzipSync(bytes)
 }
 
+// A real (if trivial) PNG data URL — see previewImage.test.ts for why a
+// stub is needed at all: jsdom ships no canvas backend, so
+// renderThemePreviewPng's `canvas.getContext('2d')` returns null unless
+// stubbed, which is exactly the "ships without a preview" fallback path
+// the tests below that *don't* call this are exercising.
+const PNG_1X1_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
+function stubCanvasRendering() {
+  const ctx = {
+    fillStyle: '',
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    fillRect: vi.fn(),
+    fillText: vi.fn(),
+    measureText: vi.fn(() => ({ width: 7 })),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+    scale: vi.fn(),
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(`data:image/png;base64,${PNG_1X1_BASE64}`)
+}
+
 describe('slugify', () => {
   it('lowercases and hyphenates spaces', () => {
     expect(slugify('My Cool Theme')).toBe('my-cool-theme')
@@ -222,6 +248,30 @@ describe('buildVsixBlob', () => {
       'extension/package.json',
       'extension/themes/dark.json',
     ])
+  })
+
+  describe('with a canvas backend available', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('embeds a preview PNG per variant in the README as a data URI, not a bundled-file link', async () => {
+      // A relative link to a bundled file (e.g. `previews/dark.png`) shows
+      // as a broken image in VS Code's Details tab for a locally-installed
+      // .vsix — see pngBytesToDataUri's doc comment. Only a self-contained
+      // data URI renders there.
+      stubCanvasRendering()
+      const blob = await buildVsixBlob('Midnight', [
+        { mode: 'dark', assignments: new Map([['keyword.control', '#ff0000']]) },
+        { mode: 'light', assignments: new Map([['keyword.control', '#0000ff']]) },
+      ])
+      const files = await unzip(blob)
+      expect(Object.keys(files).some((name) => name.startsWith('extension/previews/'))).toBe(false)
+
+      const readme = strFromU8(files['extension/README.md'])
+      expect(readme).toContain('![Midnight Dark preview](data:image/png;base64,')
+      expect(readme).toContain('![Midnight Light preview](data:image/png;base64,')
+    })
   })
 })
 

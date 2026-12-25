@@ -1,5 +1,6 @@
 import { zipSync, strToU8 } from 'fflate';
 import { buildVSCodeTheme } from '../theme/themeBuilder';
+import { pngBytesToDataUri, renderThemePreviewPng } from './previewImage';
 import type { ChromeOverride } from '../theme/chrome';
 import type { ThemeMode } from '../theme/mode';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
@@ -187,6 +188,15 @@ function assembleVsix(
   // attributed. See searchMarketplace.ts's PairedIconTheme doc comment.
   const iconThemeId = pairedIconTheme ? `${pairedIconTheme.publisherName}.${pairedIconTheme.extensionName}` : null;
 
+  // Rendered synchronously from data already in hand (no async grammar
+  // load — see previewImage.ts) so this can sit inline in the same
+  // synchronous build as everything else here. Comes back null wherever
+  // canvas 2D isn't available (e.g. under test); those variants simply
+  // ship without a preview image rather than failing the export.
+  const previewBytes = new Map(
+    variants.map((v) => [v.mode, renderThemePreviewPng(v.mode, v.assignments, v.chrome, labelFor(v))] as const),
+  );
+
   const packageJson = {
     name: slug,
     displayName: themeName,
@@ -231,10 +241,23 @@ function assembleVsix(
   // "Feature Contributions" lists `contributes.themes` above regardless,
   // but reads bare without any surrounding context. Both get real content
   // here instead of shipping empty.
+  // Inlined as data URIs, not linked to a bundled file — see
+  // pngBytesToDataUri's doc comment for why a relative path silently
+  // renders as a broken image for a locally-installed .vsix. Only variants
+  // that actually got a rendered image (see previewBytes above) are
+  // included.
+  const previewsMarkdown = variants
+    .map((v) => {
+      const bytes = previewBytes.get(v.mode);
+      return bytes ? `![${labelFor(v)} preview](${pngBytesToDataUri(bytes)})` : null;
+    })
+    .filter((line): line is string => line !== null)
+    .join('\n\n');
+
   const readme = `# ${themeName}
 
 A custom VS Code color theme${multiple ? ` shipping both **${modeList}** variants` : ` (${modeList})`}, built with [VS Code Theme Studio](${HOMEPAGE}).
-
+${previewsMarkdown ? `\n${previewsMarkdown}\n` : ''}
 ## What's included
 
 ${variants.map((v) => `- **${labelFor(v)}** — ${v.mode} UI theme (\`themes/${v.mode}.json\`)`).join('\n')}
