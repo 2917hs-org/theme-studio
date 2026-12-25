@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Fixed the screenshots on the extension page.
+
 ## 0.8.2
 
 - Changed where the extension page loads its screenshots from.

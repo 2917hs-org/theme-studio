@@ -2,7 +2,7 @@
   "name": "tintcode",
   "displayName": "TintCode Theme Studio",
   "description": "Design a color theme inside VS Code: color real code, apply it to the whole window with one click, and undo it just as easily.",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "publisher": "tintcode",
   "license": "MIT",
@@ -120,7 +120,7 @@
     "build": "npm run build:studio && node scripts/build.mjs",
     "build:studio": "npm --prefix ../theme-studio run build:vscode",
     "typecheck": "tsc --noEmit",
-    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --baseContentUrl https://github.com/2917hs-org/theme-studio/blob/build-in-vscode/vscode-extension --baseImagesUrl https://github.com/2917hs-org/theme-studio/raw/build-in-vscode/vscode-extension --out tintcode.vsix"
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --baseContentUrl https://github.com/2917hs-org/theme-studio/blob/release-vscode-extension/vscode-extension --baseImagesUrl https://github.com/2917hs-org/theme-studio/raw/release-vscode-extension/vscode-extension --out tintcode.vsix"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

@@ -8,7 +8,7 @@ npm run package
 
 This produces `tintcode.vsix`, which you can install from the Extensions view: "…" menu → **Install from VSIX…**
 
-The README's screenshots live in `images/`. VS Code and the Marketplace only show images served over https, so the package links to them on GitHub's `build-in-vscode` branch. They look broken until they're pushed there, and again if that branch is ever deleted or renamed; the branch name is in the `package` script.
+The README's screenshots live in `images/`. VS Code and the Marketplace only show images served over https, so the package links to them on GitHub's `release-vscode-extension` branch. They look broken until they're pushed there, and again if that branch is ever deleted or renamed; the branch name is in the `package` script.
 
 - `src/` is the extension: it opens the studio, writes the theme files, and changes the theme setting.
 - The studio itself lives in `../theme-studio`. `npm run build:studio` builds it into `media/` using `vite.vscode.config.ts`.
