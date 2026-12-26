@@ -8,6 +8,9 @@ const PREFERRED_SETTING: Record<HostThemeMode, string> = {
   light: 'workbench.preferredLightColorTheme',
 };
 
+// How long VS Code gets to switch modes after it starts following the system.
+const MODE_SWITCH_MS = 1500;
+
 export function currentMode(): HostThemeMode {
   const { kind } = vscode.window.activeColorTheme;
   return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight ? 'light' : 'dark';
@@ -44,7 +47,7 @@ export async function restoreSelection(before: SelectionSnapshot, after: Selecti
   }
 }
 
-function followsSystem(defaultValue?: boolean): boolean {
+export function followsSystem(defaultValue?: boolean): boolean {
   const setting = vscode.workspace.getConfiguration().inspect<boolean>('window.autoDetectColorScheme');
   return setting?.workspaceValue ?? setting?.globalValue ?? defaultValue ?? setting?.defaultValue ?? false;
 }
@@ -57,29 +60,50 @@ export function currentThemeId(): string | undefined {
 
 async function updateSetting(key: string, value: string): Promise<void> {
   const config = vscode.workspace.getConfiguration();
-  if (config.get(key) === value) return;
+  const setting = config.inspect<string>(key);
   // A workspace value would hide a user-level one, so write where the current
   // value lives — the same thing VS Code's own theme picker does.
-  const inWorkspace = config.inspect(key)?.workspaceValue !== undefined;
+  const inWorkspace = setting?.workspaceValue !== undefined;
+  // A matching default isn't enough to skip this: every saved dark + light pair
+  // sets its own, and which one wins can change when VS Code restarts.
+  if ((inWorkspace ? setting?.workspaceValue : setting?.globalValue) === value) return;
   await config.update(key, value, inWorkspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+}
+
+/** The mode on screen once VS Code, which was showing `previous`, has started following the system. */
+function modeAfterSwitch(previous: HostThemeMode): Promise<HostThemeMode> {
+  if (currentMode() !== previous) return Promise.resolve(currentMode());
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      listener.dispose();
+      resolve(currentMode());
+    };
+    // No change by then means the system's mode is the one already showing.
+    const timer = setTimeout(finish, MODE_SWITCH_MS);
+    const listener = vscode.window.onDidChangeActiveColorTheme(() => {
+      if (currentMode() !== previous) finish();
+    });
+  });
 }
 
 /**
  * Points VS Code at the given themes and returns the mode it will show.
  * VS Code ignores `workbench.colorTheme` while it follows the system's
  * dark/light mode, so that case sets the preferred theme per mode instead.
+ * Pass `modeBeforeFollowing` when following the system was only just turned on.
  */
 export async function selectThemes(
   ids: Partial<Record<HostThemeMode, string>>,
   activeMode: HostThemeMode,
-  options: { followsSystemByDefault?: boolean } = {},
+  options: { followsSystemByDefault?: boolean; modeBeforeFollowing?: HostThemeMode } = {},
 ): Promise<HostThemeMode> {
   if (followsSystem(options.followsSystemByDefault)) {
     for (const mode of ['dark', 'light'] as const) {
       const id = ids[mode];
       if (id) await updateSetting(PREFERRED_SETTING[mode], id);
     }
-    return currentMode();
+    return options.modeBeforeFollowing ? modeAfterSwitch(options.modeBeforeFollowing) : currentMode();
   }
   const mode = ids[activeMode] ? activeMode : activeMode === 'dark' ? 'light' : 'dark';
   const id = ids[mode];
