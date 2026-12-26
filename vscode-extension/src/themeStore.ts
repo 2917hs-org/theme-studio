@@ -4,6 +4,7 @@ import {
   currentMode,
   currentThemeId,
   describeSelection,
+  followsSystem,
   MODE_LABEL,
   restoreSelection,
   type SelectionSnapshot,
@@ -16,6 +17,8 @@ const THEME_IDS: Record<HostThemeMode, string> = { dark: 'tintcode-dark', light:
 // How long VS Code gets to start watching a theme file after switching to it.
 const WATCH_SETTLE_MS = 500;
 const INSTALL_TIMEOUT_MS = 10_000;
+// When to rewrite a theme file again after restoring it on startup.
+const RESTORE_RETRY_MS = [1000, 2000, 4000, 8000, 16_000];
 
 /** What one apply replaced. */
 interface HistoryEntry {
@@ -41,6 +44,10 @@ export class ThemeStore implements vscode.Disposable {
   /** Modification time of the applied theme this window last made VS Code load, per mode. */
   private readonly loaded: Partial<Record<HostThemeMode, number>> = {};
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private restoreTimers: Array<ReturnType<typeof setTimeout>> = [];
+  private historyWatcher: vscode.Disposable | undefined;
+  /** The history file as this window last wrote or read it. */
+  private knownHistory: string | undefined;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly historyChanged = new vscode.EventEmitter<{ canUndo: boolean }>();
   readonly onDidChangeHistory = this.historyChanged.event;
@@ -53,7 +60,31 @@ export class ThemeStore implements vscode.Disposable {
   dispose(): void {
     this.subscription.dispose();
     this.historyChanged.dispose();
+    this.historyWatcher?.dispose();
     clearTimeout(this.refreshTimer);
+    this.restoreTimers.forEach(clearTimeout);
+  }
+
+  /** Every window shares one history, so an apply or undo in another window changes what can be undone here. */
+  async watchHistory(): Promise<void> {
+    await fs.createDirectory(this.context.globalStorageUri);
+    // As in `install`, a plain file path: VS Code can't watch a `vscode-userdata:` address.
+    const folder = vscode.Uri.file(this.context.globalStorageUri.fsPath);
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, 'history.json'));
+    const update = () => {
+      this.reportOutsideChange().catch((err) => console.error('TintCode could not read its undo history:', err));
+    };
+    watcher.onDidCreate(update);
+    watcher.onDidChange(update);
+    watcher.onDidDelete(update);
+    this.historyWatcher = watcher;
+  }
+
+  private async reportOutsideChange(): Promise<void> {
+    const before = this.knownHistory;
+    const history = await this.readHistory();
+    // This window's own writes were already reported.
+    if (this.knownHistory !== before) this.historyChanged.fire({ canUndo: history.length > 0 });
   }
 
   apply(request: ApplyThemeRequest): Promise<string> {
@@ -108,7 +139,10 @@ export class ThemeStore implements vscode.Disposable {
   private async undoNow(): Promise<string> {
     const history = await this.readHistory();
     const last = history.pop();
-    if (!last) return 'There is nothing to undo.';
+    if (!last) {
+      this.historyChanged.fire({ canUndo: false });
+      return 'There is nothing to undo.';
+    }
 
     const wasShowing = this.isShowing();
     for (const mode of MODES) {
@@ -124,6 +158,8 @@ export class ThemeStore implements vscode.Disposable {
 
   async install({ activeMode, extensionId, vsix, themes }: InstallThemeRequest): Promise<string> {
     if (!/^[a-z0-9-]+\.[a-z0-9-]+$/i.test(extensionId)) throw new Error(`Unexpected extension id: ${extensionId}`);
+    const modeBefore = currentMode();
+    const followedBefore = followsSystem();
     await fs.createDirectory(this.context.globalStorageUri);
     // Global storage has a `vscode-userdata:` address, which VS Code refuses to
     // install from, so hand it the plain file path instead.
@@ -140,18 +176,38 @@ export class ThemeStore implements vscode.Disposable {
     const shown = await selectThemes(Object.fromEntries(themes.map((t) => [t.mode, t.id])), activeMode, {
       // A dark + light pair turns on following the system by default. That
       // default may not have reached the settings yet at this point.
-      ...(themes.length > 1 ? { followsSystemByDefault: true } : {}),
+      ...(themes.length > 1
+        ? { followsSystemByDefault: true, ...(followedBefore ? {} : { modeBeforeFollowing: modeBefore }) }
+        : {}),
     });
     return `Installed as a permanent theme. ${describeSelection(modes, shown)}`.trim();
   }
 
   async restoreApplied(): Promise<void> {
+    let restored = false;
     for (const mode of MODES) {
       const applied = await readIfExists(this.appliedUri(mode));
       if (!applied) continue;
       const current = await readIfExists(this.themeUri(mode));
-      if (!current || !Buffer.from(applied).equals(Buffer.from(current))) await fs.writeFile(this.themeUri(mode), applied);
+      if (current && Buffer.from(applied).equals(Buffer.from(current))) continue;
+      await fs.writeFile(this.themeUri(mode), applied);
+      restored = true;
     }
+    if (!restored) return;
+    // VS Code may have loaded the replaced file already without watching it
+    // yet, and there's no way to ask. A write it does see brings the applied
+    // colors back, so keep trying for a while.
+    this.restoreTimers = RESTORE_RETRY_MS.map((delay) =>
+      setTimeout(() => {
+        this.enqueue(() => this.rewriteShownTheme()).catch((err) => console.error('TintCode could not refresh its theme:', err));
+      }, delay),
+    );
+  }
+
+  private async rewriteShownTheme(): Promise<void> {
+    const mode = MODES.find((m) => THEME_IDS[m] === currentThemeId());
+    const applied = mode && (await readIfExists(this.appliedUri(mode)));
+    if (applied) await fs.writeFile(this.themeUri(mode), applied);
   }
 
   private isShowing(): boolean {
@@ -167,10 +223,12 @@ export class ThemeStore implements vscode.Disposable {
   // Read from disk every time, because other VS Code windows share it.
   private async readHistory(): Promise<HistoryEntry[]> {
     const bytes = await readIfExists(this.historyUri());
-    if (!bytes) return [];
+    this.knownHistory = bytes && new TextDecoder().decode(bytes);
+    if (!this.knownHistory) return [];
     try {
-      const history: unknown = JSON.parse(new TextDecoder().decode(bytes));
-      return Array.isArray(history) ? history : [];
+      const history: unknown = JSON.parse(this.knownHistory);
+      // One damaged entry would otherwise make every undo fail.
+      return Array.isArray(history) ? history.filter(isHistoryEntry) : [];
     } catch {
       return [];
     }
@@ -178,7 +236,8 @@ export class ThemeStore implements vscode.Disposable {
 
   private async writeHistory(history: HistoryEntry[]): Promise<void> {
     const steps = Math.max(1, vscode.workspace.getConfiguration('tintcode').get('undoSteps', 20));
-    await fs.writeFile(this.historyUri(), new TextEncoder().encode(JSON.stringify(history.slice(-steps))));
+    this.knownHistory = JSON.stringify(history.slice(-steps));
+    await fs.writeFile(this.historyUri(), new TextEncoder().encode(this.knownHistory));
     this.historyChanged.fire({ canUndo: history.length > 0 });
   }
 
@@ -217,6 +276,13 @@ export class ThemeStore implements vscode.Disposable {
     this.loaded[mode] = modified;
     await fs.writeFile(this.themeUri(mode), await fs.readFile(applied));
   }
+}
+
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  const isObject = (v: unknown) => typeof v === 'object' && v !== null;
+  if (!isObject(value)) return false;
+  const { files, before, after } = value as Record<string, unknown>;
+  return isObject(files) && isObject(before) && isObject(after);
 }
 
 async function readIfExists(uri: vscode.Uri): Promise<Uint8Array | undefined> {

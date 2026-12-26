@@ -37,5 +37,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   } catch (err) {
     console.error('TintCode could not restore the applied theme:', err);
   }
+  try {
+    await themes.watchHistory();
+  } catch (err) {
+    console.error('TintCode could not watch its undo history:', err);
+  }
   await studio.reopenAfterRestart();
 }
