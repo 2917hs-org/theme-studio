@@ -23,6 +23,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (e.affectsConfiguration('tintcode.showStatusBarButton')) updateButton();
     }),
     vscode.commands.registerCommand('tintcode.openStudio', () => studio.open()),
+    vscode.commands.registerCommand('tintcode.applyTheme', () => studio.applyFromStudio()),
     vscode.commands.registerCommand('tintcode.restart', () => studio.restart()),
     vscode.commands.registerCommand('tintcode.undoApply', async () => {
       try {

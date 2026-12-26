@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
-import type { ApplyThemeRequest, HostThemeMode, InstallThemeRequest } from '../../theme-studio/src/vscode/protocol';
+import type { ApplyThemeRequest, HostState, HostThemeMode, InstallThemeRequest } from '../../theme-studio/src/vscode/protocol';
 import {
+  affectsSelection,
   currentMode,
   currentThemeId,
   describeSelection,
   followsSystem,
   MODE_LABEL,
   restoreSelection,
+  selectedThemeIds,
   type SelectionSnapshot,
   selectThemes,
   snapshotSelection,
@@ -40,7 +42,7 @@ const { fs } = vscode.workspace;
  */
 export class ThemeStore implements vscode.Disposable {
   private readonly context: vscode.ExtensionContext;
-  private readonly subscription: vscode.Disposable;
+  private readonly subscriptions: vscode.Disposable[];
   /** Modification time of the applied theme this window last made VS Code load, per mode. */
   private readonly loaded: Partial<Record<HostThemeMode, number>> = {};
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -49,17 +51,23 @@ export class ThemeStore implements vscode.Disposable {
   /** The history file as this window last wrote or read it. */
   private knownHistory: string | undefined;
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly historyChanged = new vscode.EventEmitter<{ canUndo: boolean }>();
-  readonly onDidChangeHistory = this.historyChanged.event;
+  private readonly stateChanged = new vscode.EventEmitter<void>();
+  /** Fires when anything in `state()` may have changed. */
+  readonly onDidChangeState = this.stateChanged.event;
 
   constructor(context: vscode.ExtensionContext) {
     this.context = context;
-    this.subscription = vscode.window.onDidChangeActiveColorTheme(() => this.scheduleRefresh());
+    this.subscriptions = [
+      vscode.window.onDidChangeActiveColorTheme(() => this.scheduleRefresh()),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (affectsSelection(e)) this.stateChanged.fire();
+      }),
+    ];
   }
 
   dispose(): void {
-    this.subscription.dispose();
-    this.historyChanged.dispose();
+    this.subscriptions.forEach((s) => s.dispose());
+    this.stateChanged.dispose();
     this.historyWatcher?.dispose();
     clearTimeout(this.refreshTimer);
     this.restoreTimers.forEach(clearTimeout);
@@ -82,9 +90,9 @@ export class ThemeStore implements vscode.Disposable {
 
   private async reportOutsideChange(): Promise<void> {
     const before = this.knownHistory;
-    const history = await this.readHistory();
+    await this.readHistory();
     // This window's own writes were already reported.
-    if (this.knownHistory !== before) this.historyChanged.fire({ canUndo: history.length > 0 });
+    if (this.knownHistory !== before) this.stateChanged.fire();
   }
 
   apply(request: ApplyThemeRequest): Promise<string> {
@@ -95,8 +103,22 @@ export class ThemeStore implements vscode.Disposable {
     return this.enqueue(() => this.undoNow());
   }
 
-  async canUndo(): Promise<boolean> {
-    return (await this.readHistory()).length > 0;
+  /** Waits for an apply or undo in progress, so it never describes a half-written one. */
+  state(): Promise<HostState> {
+    return this.enqueue(async () => {
+      const themeFiles: HostState['themeFiles'] = {};
+      for (const mode of MODES) {
+        const content = await readIfExists(this.themeUri(mode));
+        if (content) themeFiles[mode] = new TextDecoder().decode(content);
+      }
+      const ids = selectedThemeIds();
+      return {
+        canUndo: (await this.readHistory()).length > 0,
+        themeFiles,
+        selected: MODES.filter((mode) => ids[mode] === THEME_IDS[mode]),
+        followsSystem: followsSystem(),
+      };
+    });
   }
 
   /** Applying and undoing both rewrite the same files, so they never overlap. */
@@ -140,7 +162,7 @@ export class ThemeStore implements vscode.Disposable {
     const history = await this.readHistory();
     const last = history.pop();
     if (!last) {
-      this.historyChanged.fire({ canUndo: false });
+      this.stateChanged.fire();
       return 'There is nothing to undo.';
     }
 
@@ -194,6 +216,7 @@ export class ThemeStore implements vscode.Disposable {
       restored = true;
     }
     if (!restored) return;
+    this.stateChanged.fire();
     // VS Code may have loaded the replaced file already without watching it
     // yet, and there's no way to ask. A write it does see brings the applied
     // colors back, so keep trying for a while.
@@ -238,7 +261,9 @@ export class ThemeStore implements vscode.Disposable {
     const steps = Math.max(1, vscode.workspace.getConfiguration('tintcode').get('undoSteps', 20));
     this.knownHistory = JSON.stringify(history.slice(-steps));
     await fs.writeFile(this.historyUri(), new TextEncoder().encode(this.knownHistory));
-    this.historyChanged.fire({ canUndo: history.length > 0 });
+    // The walkthrough's "Apply" step completes on this.
+    void vscode.commands.executeCommand('setContext', 'tintcode.canUndo', history.length > 0);
+    this.stateChanged.fire();
   }
 
   private historyUri(): vscode.Uri {

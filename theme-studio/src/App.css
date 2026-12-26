@@ -1585,22 +1585,6 @@ button {
   background: var(--border-soft);
 }
 
-.export-apply {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.export-apply-row {
-  display: flex;
-  gap: 8px;
-}
-
-.export-apply-row .export-btn:first-child {
-  flex: 1;
-}
-
 .export-host-message {
   margin-top: 10px;
   font-size: 12px;

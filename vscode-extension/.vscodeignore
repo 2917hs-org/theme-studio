@@ -4,6 +4,7 @@
 !CHANGELOG.md
 !LICENSE
 !images/icon.png
+!images/icon.svg
 !out/extension.js
 !themes/*.json
 !media/vscode.html

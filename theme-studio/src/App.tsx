@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { LANGUAGES, type LanguageDef } from './data/languages';
 import type { TokenSelection } from './components/CodeEditor';
 import { LanguagePicker } from './components/LanguagePicker';
@@ -11,12 +11,13 @@ import { AssignedColorsPanel, groupByColor } from './components/AssignedColorsPa
 import { ExportPanel } from './components/ExportPanel';
 import { CollapsibleSection } from './components/CollapsibleSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { ApplyControls } from './components/ApplyControls';
 import { SharePanel } from './components/SharePanel';
 import { SiteTour } from './components/SiteTour';
 import { TourInvite } from './components/TourInvite';
 import { Toast } from './components/Toast';
 import { useToast } from './components/useToast';
-import { SpotlightIcon, RefreshIcon, RotateCcwIcon, CursorClickIcon, SwatchIcon, ExportIcon, Share2Icon, CompassIcon } from './components/icons';
+import { SpotlightIcon, RefreshIcon, RotateCcwIcon, CursorClickIcon, SwatchIcon, CloseIcon, ExportIcon, Share2Icon, CompassIcon } from './components/icons';
 import { AssignmentsProvider } from './store/AssignmentsContext';
 import { useAssignments } from './store/useAssignments';
 import { DEFAULT_THEME_NAME } from './store/defaultThemeName';
@@ -75,6 +76,9 @@ function AppInner() {
     setOpenSection((current) => (current === id ? null : id));
   }
   const { toastMessage, showToast } = useToast();
+  // VS Code's answers can be a full sentence or two, so they stay up for as long as they take to read.
+  const showHostMessage = useCallback((message: string) => showToast(message, Math.max(3200, message.length * 60)), [showToast]);
+  const [applyError, setApplyError] = useState<string | null>(null);
   // A theme being applied/imported/used gets a shorter, snappier
   // notification than the app's other toasts (session-restore, Reset) —
   // it's confirming something the user just watched happen on screen, not
@@ -301,8 +305,8 @@ function AppInner() {
             </defs>
           </svg>
           <div>
-            <h1 className="app-title">VS Code Theme Studio</h1>
-            <p className="app-subtitle">Color real syntax, export a real theme.</p>
+            <h1 className="app-title">{inVsCode ? 'TintCode' : 'VS Code Theme Studio'}</h1>
+            <p className="app-subtitle">{inVsCode ? 'Color real code, then apply it.' : 'Color real syntax, export a real theme.'}</p>
           </div>
         </div>
         <div className="app-topbar-controls">
@@ -315,17 +319,27 @@ function AppInner() {
             <button
               className="reset-app-btn"
               onClick={() => host.notify({ type: 'restart' })}
-              title="Reload the VS Code window to load a new version of TintCode — the studio reopens with your work"
+              title="Restart extension: reloads the VS Code window to load a new version of TintCode. The studio reopens with your work."
+              aria-label="Restart extension"
             >
-              <RefreshIcon size={12} /> Restart extension
+              <RefreshIcon size={12} />
             </button>
           )}
           <button id="tour-reset" className="reset-app-btn" onClick={handleResetClick} title="Reset everything back to defaults — no page reload">
             <RotateCcwIcon size={12} /> Reset
           </button>
+          {host && <ApplyControls host={host} onMessage={showHostMessage} onError={setApplyError} />}
         </div>
         {toastMessage && <Toast message={toastMessage} />}
       </header>
+      {applyError && (
+        <div className="apply-error" role="alert">
+          <span>{applyError}</span>
+          <button type="button" onClick={() => setApplyError(null)} aria-label="Dismiss">
+            <CloseIcon size={12} />
+          </button>
+        </div>
+      )}
 
       <div className="top-controls">
         <PresetPicker
@@ -417,7 +431,7 @@ function AppInner() {
           <div className="pinned-footer">
             <CollapsibleSection
               id="tour-export"
-              title={inVsCode ? 'Apply theme' : 'Export theme'}
+              title={inVsCode ? 'Save or export' : 'Export theme'}
               icon={<ExportIcon size={14} />}
               open={openSection === 'export'}
               onToggle={() => toggleSection('export')}

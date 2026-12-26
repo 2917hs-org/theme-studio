@@ -2,13 +2,14 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type {
+  HostMessage,
   HostRequest,
   HostResponse,
   LoadStateResult,
   SaveFileRequest,
-  UndoStateMessage,
   WebviewMessage,
 } from '../../theme-studio/src/vscode/protocol';
+import { currentMode } from './themeSelection';
 import type { ThemeStore } from './themeStore';
 
 const STATE_KEY = 'studioState';
@@ -44,15 +45,26 @@ export class StudioPanel implements vscode.Disposable {
     });
     this.panel = panel;
     panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, 'images', 'icon.png');
-    const history = this.themes.onDidChangeHistory(({ canUndo }) => {
-      void panel.webview.postMessage({ type: 'undo-state', canUndo } satisfies UndoStateMessage);
+    const stateChanges = this.themes.onDidChangeState(() => {
+      this.sendState(panel).catch((err) => console.error('TintCode could not update the studio:', err));
     });
     panel.onDidDispose(() => {
-      history.dispose();
+      stateChanges.dispose();
       this.panel = undefined;
     });
     panel.webview.onDidReceiveMessage((message: WebviewMessage) => this.receive(panel.webview, message));
     panel.webview.html = await this.html(panel.webview, media);
+  }
+
+  /** Applies what's in the studio, as its own Apply button does. */
+  applyFromStudio(): void {
+    void this.panel?.webview.postMessage({ type: 'run-apply' } satisfies HostMessage);
+  }
+
+  private async sendState(panel: vscode.WebviewPanel): Promise<void> {
+    const host = await this.themes.state();
+    if (this.panel !== panel) return; // Closed in the meantime.
+    await panel.webview.postMessage({ type: 'host-state', host } satisfies HostMessage);
   }
 
   /** VS Code only swaps in a newly installed version when the window reloads. */
@@ -116,7 +128,7 @@ export class StudioPanel implements vscode.Disposable {
   }
 
   private async loadState(): Promise<LoadStateResult> {
-    return { state: this.context.globalState.get(STATE_KEY) ?? null, canUndo: await this.themes.canUndo() };
+    return { state: this.context.globalState.get(STATE_KEY) ?? null, mode: currentMode(), host: await this.themes.state() };
   }
 
   private handle(request: HostRequest): Promise<unknown> {

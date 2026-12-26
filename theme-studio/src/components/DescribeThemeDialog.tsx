@@ -1,3 +1,4 @@
+import { getVsCodeHost } from '../vscode/host';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAssignments } from '../store/useAssignments';
 import { track } from '../analytics/track';
@@ -141,7 +142,7 @@ export function DescribeThemeDialog({ onClose, onApplied, language, code }: Desc
   function apply() {
     if (!chosen || current?.kind !== 'ok') return;
     importTheme(chosen.theme);
-    onApplied?.(`Applied "${chosen.name}".`);
+    onApplied?.(getVsCodeHost() ? `Loaded "${chosen.name}" in the studio.` : `Applied "${chosen.name}".`);
     // Never the prompt text itself — only what kind of theme was made and by which interpreter.
     track('prompt_theme_applied', { mode: chosen.mode, interpreter: current.interpreter });
     onClose();

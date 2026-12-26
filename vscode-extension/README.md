@@ -34,9 +34,11 @@ Your theme shows up right away, without a reload. The sidebar, tabs, status bar,
 
 1. Click **TintCode** in the status bar, or run **TintCode: Open Studio** from the Command Palette.
 2. Pick a preset, import a theme, or click a token in the sample code and color it.
-3. Open **Apply theme** and click **Apply to VS Code**.
+3. Click **Apply to VS Code** at the top, or press `Cmd+S` (`Ctrl+S` on Windows and Linux).
 
-Changed your mind? Click **Undo** next to the Apply button.
+The button says **Applied** while VS Code is using the colors in the studio. Changed your mind? Click **Undo apply** next to it. Your colors in the studio stay as they are.
+
+To keep a theme for good, or use it in another app, open **Save or export**.
 
 ## Apply or save?
 
@@ -44,7 +46,7 @@ Changed your mind? Click **Undo** next to the Apply button.
 |---|---|---|
 | **What it does** | Updates the "TintCode Dark" and "TintCode Light" themes and switches to them | Installs your theme as a separate extension, under the name you typed, and switches to it |
 | **When you change colors later** | Apply again to update it | It stays as it was, unless you save again under the same name |
-| **How to go back** | **Undo**, or pick another theme | Pick another theme, then uninstall it from the Extensions view |
+| **How to go back** | **Undo apply**, or pick another theme | Pick another theme, then uninstall it from the Extensions view |
 | **Best for** | Trying things out | A theme you want to keep |
 
 If you paired an icon theme, saving also installs that icon theme from the Marketplace. Turn it on with **Preferences: File Icon Theme**.
@@ -54,10 +56,11 @@ If you paired an icon theme, saving also installs that icon theme from the Marke
 | Command | Shortcut | What it does |
 |---|---|---|
 | **TintCode: Open Studio** | `Cmd+K Cmd+Shift+T` | Opens the studio in an editor tab |
+| **TintCode: Apply Theme from Studio** | `Cmd+S` in the studio | Applies the colors in the studio |
 | **TintCode: Undo Last Apply** | `Cmd+K Cmd+Shift+Z` | Goes back one apply, even with the studio closed |
 | **TintCode: Restart Extension** | | Reloads the VS Code window to load a new version, then reopens the studio if it was open |
 
-On Windows and Linux, use `Ctrl` instead of `Cmd`. You can change both shortcuts under **Preferences: Open Keyboard Shortcuts**.
+On Windows and Linux, use `Ctrl` instead of `Cmd`. You can change the shortcuts under **Preferences: Open Keyboard Shortcuts**.
 
 ## Settings
 

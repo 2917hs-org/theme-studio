@@ -3,3 +3,98 @@
 html body {
   padding: 0;
 }
+
+/* Everything below only exists inside VS Code. The top bar is always dark
+   (see .app-topbar), so these colors are fixed too. */
+.apply-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 1px solid #30363d;
+}
+
+.apply-controls .reset-app-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.apply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Wide enough for every label, so the bar doesn't move when it changes. */
+  min-width: 130px;
+  height: 28px;
+  padding: 0 12px;
+  background: #238636;
+  color: #fff;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.apply-btn:not(:disabled):hover {
+  background: #2ea043;
+}
+
+.apply-btn:disabled {
+  background: #21262d;
+  color: #9198a1;
+  cursor: default;
+}
+
+.apply-btn-live:not(:disabled),
+.apply-btn-live:not(:disabled):hover {
+  background: transparent;
+  color: #3fb950;
+  border-color: rgba(63, 185, 80, 0.4);
+}
+
+.apply-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+
+.apply-error button {
+  display: inline-flex;
+  padding: 4px;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Below the top bar instead of in it, where it would cover the Apply button. */
+.app-topbar .toast {
+  top: calc(100% + 28px);
+  width: max-content;
+}
+
+/* In a narrow split the buttons wrap, with Apply first so it's never cut off. */
+@media (max-width: 520px) {
+  .app-topbar .app-topbar-controls,
+  .apply-controls {
+    flex-wrap: wrap;
+  }
+
+  .apply-controls {
+    order: -1;
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .apply-btn {
+    order: -1;
+  }
+}

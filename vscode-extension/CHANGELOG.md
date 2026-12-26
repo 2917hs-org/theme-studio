@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+- **Apply to VS Code** and **Undo apply** are always at the top of the studio, and `Cmd+S` / `Ctrl+S` applies too.
+- The Apply button shows whether VS Code is using the colors in the studio.
+- Switching between presets only asks first if you've changed colors.
+- The studio opens in the dark or light mode VS Code is using.
+- Suggested theme names are easier to read, like "Tokyo Night" instead of "vsts-tokyo-night-dark".
+- A short walkthrough on the Welcome page.
+- Fixed: after a restart, VS Code could go back to an older saved dark and light pair.
+- Fixed: after an extension update, the window could show the default colors instead of the ones you applied.
+- Fixed: saving a dark and light pair could say it was showing the dark theme when the light one was on screen.
+- Fixed: with two windows open, the undo button could stay visible after everything was undone in the other window.
+- Fixed: a damaged entry in the undo history no longer blocks undo.
+
 ## 0.8.4
 
 - New logo.
