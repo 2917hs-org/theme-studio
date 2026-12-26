@@ -4,6 +4,7 @@ import type { ChromeOverride } from '../theme/chrome';
 import type { ImportedTheme } from '../theme/importTheme';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
 import { clearPersistedTheme, hasMeaningfulContent, loadPersistedTheme, savePersistedTheme } from './persistedTheme';
+import { getVsCodeHost } from '../vscode/host';
 import { DEFAULT_THEME_NAME } from './defaultThemeName';
 import { AssignmentsContext } from './assignmentsContextCore';
 
@@ -27,6 +28,9 @@ function emptyNamesByMode(): Record<ThemeMode, string | null> {
   return { dark: null, light: null };
 }
 
+/** The mode to start in with nothing colored yet. Inside VS Code, that's the one it's already showing. */
+const defaultMode = (): ThemeMode => getVsCodeHost()?.initialMode ?? 'light';
+
 const otherMode = (m: ThemeMode): ThemeMode => (m === 'dark' ? 'light' : 'dark');
 
 export function AssignmentsProvider({ children }: { children: ReactNode }) {
@@ -36,7 +40,10 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
   const [restored] = useState(() => loadPersistedTheme());
   const [wasRestored] = useState(() => Boolean(restored && hasMeaningfulContent(restored)));
 
-  const [mode, setMode] = useState<ThemeMode>(restored?.mode ?? 'light');
+  const [mode, setMode] = useState<ThemeMode>(() =>
+    // An empty session in VS Code has no colors for its mode to matter to.
+    restored && (wasRestored || !getVsCodeHost()) ? restored.mode : defaultMode(),
+  );
   const [assignmentsByMode, setAssignmentsByMode] = useState<Record<ThemeMode, Map<string, string>>>(() =>
     restored
       ? { dark: new Map(restored.assignments.dark ?? []), light: new Map(restored.assignments.light ?? []) }
@@ -156,7 +163,7 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetAll = useCallback(() => {
-    setMode('light');
+    setMode(defaultMode());
     setAssignmentsByMode(emptyAssignmentsByMode());
     setChromeByMode(emptyChromeByMode());
     setThemeName(DEFAULT_THEME_NAME);

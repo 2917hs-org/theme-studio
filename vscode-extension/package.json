@@ -2,7 +2,7 @@
   "name": "tintcode",
   "displayName": "TintCode Theme Studio",
   "description": "Design a color theme inside VS Code: color real code, apply it to the whole window with one click, and undo it just as easily.",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "private": true,
   "publisher": "tintcode",
   "license": "MIT",
@@ -60,6 +60,12 @@
         "category": "TintCode"
       },
       {
+        "command": "tintcode.applyTheme",
+        "title": "Apply Theme from Studio",
+        "category": "TintCode",
+        "enablement": "activeWebviewPanelId == 'tintcode.studio'"
+      },
+      {
         "command": "tintcode.undoApply",
         "title": "Undo Last Apply",
         "category": "TintCode"
@@ -75,6 +81,12 @@
         "command": "tintcode.openStudio",
         "key": "ctrl+k ctrl+shift+t",
         "mac": "cmd+k cmd+shift+t"
+      },
+      {
+        "command": "tintcode.applyTheme",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeWebviewPanelId == 'tintcode.studio'"
       },
       {
         "command": "tintcode.undoApply",
@@ -99,6 +111,51 @@
         }
       }
     },
+    "walkthroughs": [
+      {
+        "id": "getStarted",
+        "title": "Get started with TintCode",
+        "description": "Make a color theme and use it in this window, in about a minute.",
+        "steps": [
+          {
+            "id": "open",
+            "title": "Open the studio",
+            "description": "Pick a preset, import a theme you like, or click any word in the sample code to color it.\n[Open Studio](command:tintcode.openStudio)\nIt's also in the status bar, under TintCode.",
+            "media": {
+              "svg": "images/icon.svg",
+              "altText": "The TintCode logo"
+            },
+            "completionEvents": [
+              "onCommand:tintcode.openStudio"
+            ]
+          },
+          {
+            "id": "apply",
+            "title": "Apply your theme",
+            "description": "Click Apply to VS Code at the top of the studio, or save as you would a file. The whole window changes right away, without a reload.",
+            "media": {
+              "svg": "images/icon.svg",
+              "altText": "The TintCode logo"
+            },
+            "completionEvents": [
+              "onContext:tintcode.canUndo"
+            ]
+          },
+          {
+            "id": "undo",
+            "title": "Changed your mind?",
+            "description": "Undo goes back one apply at a time, all the way to the theme you had before TintCode.\n[Undo Last Apply](command:tintcode.undoApply)",
+            "media": {
+              "svg": "images/icon.svg",
+              "altText": "The TintCode logo"
+            },
+            "completionEvents": [
+              "onCommand:tintcode.undoApply"
+            ]
+          }
+        ]
+      }
+    ],
     "themes": [
       {
         "id": "tintcode-dark",

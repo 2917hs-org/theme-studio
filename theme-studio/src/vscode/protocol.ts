@@ -38,9 +38,22 @@ export interface LoadStateRequest {
   type: 'load-state';
 }
 
+/** What VS Code has right now, so the studio can tell whether its own colors are live. */
+export interface HostState {
+  canUndo: boolean;
+  /** The contents of the TintCode theme files. */
+  themeFiles: Partial<Record<HostThemeMode, string>>;
+  /** The modes for which VS Code is set to use a TintCode theme. Only ever one unless it follows the system. */
+  selected: HostThemeMode[];
+  /** Whether VS Code follows the system's dark/light mode. */
+  followsSystem: boolean;
+}
+
 export interface LoadStateResult {
   state: unknown;
-  canUndo: boolean;
+  /** The mode VS Code is showing, for a studio with nothing in it yet. */
+  mode: HostThemeMode;
+  host: HostState;
 }
 
 export type HostRequest = ApplyThemeRequest | InstallThemeRequest | UndoApplyRequest | SaveFileRequest | LoadStateRequest;
@@ -54,11 +67,18 @@ export type HostNotification = { type: 'save-state'; state: unknown } | { type: 
 
 export type WebviewMessage = (HostRequest & { requestId: number }) | HostNotification;
 
-/** Sent by the extension after every apply or undo, including an undo run from the Command Palette. */
-export interface UndoStateMessage {
-  type: 'undo-state';
-  canUndo: boolean;
+/** Sent by the extension after every apply or undo, and whenever VS Code switches themes. */
+export interface HostStateMessage {
+  type: 'host-state';
+  host: HostState;
 }
+
+/** The apply command or its keyboard shortcut, which VS Code handles before the studio could. */
+export interface RunApplyMessage {
+  type: 'run-apply';
+}
+
+export type HostMessage = HostResponse | HostStateMessage | RunApplyMessage;
 
 export type HostResponse =
   | { type: 'response'; requestId: number; ok: true; result: unknown }

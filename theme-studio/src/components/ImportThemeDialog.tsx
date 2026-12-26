@@ -16,6 +16,7 @@ import {
 import { loadIconThemePreview, IconThemePreviewError, type IconThemePreviewAssets } from '../theme/iconThemeAssets';
 import { baselineColorsFor } from '../theme/baseline';
 import { track } from '../analytics/track';
+import { getVsCodeHost } from '../vscode/host';
 import { GALLERY_THEMES, type GalleryEntry } from '../data/gallery';
 import type { ThemeMode } from '../theme/mode';
 import { decodeShareUrl, shareLinkToImportedTheme, type ShareLinkPayload } from '../share/shareLink';
@@ -295,7 +296,7 @@ export function ImportThemeDialog({ onClose, onImported, onIconPaired = onImport
     // typed into the Theme name box isn't silently overwritten.
     importTheme(theme);
     track(source === 'upload' ? 'theme_imported' : 'marketplace_theme_forked');
-    onImported(`Imported "${theme.name}" (${describeVariants(theme)}) — tweak the colors and export when ready.`);
+    onImported(`Imported "${theme.name}" (${describeVariants(theme)}) — tweak the colors and ${getVsCodeHost() ? 'apply' : 'export'} when ready.`);
     if (closeAfter) onClose();
   }
 
@@ -335,7 +336,7 @@ export function ImportThemeDialog({ onClose, onImported, onIconPaired = onImport
       setPairedIconTheme(payload.pairedIconTheme);
     }
     track('gallery_theme_forked');
-    onImported(`Remixed "${entry.name}" by ${entry.author} — tweak the colors and export when ready.`);
+    onImported(`Remixed "${entry.name}" by ${entry.author} — tweak the colors and ${getVsCodeHost() ? 'apply' : 'export'} when ready.`);
     if (closeAfter) onClose();
   }
 
@@ -525,15 +526,17 @@ export function ImportThemeDialog({ onClose, onImported, onIconPaired = onImport
           >
             <FolderIcon size={13} /> Icons
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'gallery'}
-            className={tab === 'gallery' ? 'import-dialog-tab import-dialog-tab-active' : 'import-dialog-tab'}
-            onClick={() => setTab('gallery')}
-          >
-            <GridIcon size={13} /> Gallery
-          </button>
+          {(!getVsCodeHost() || GALLERY_THEMES.length > 0) && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'gallery'}
+              className={tab === 'gallery' ? 'import-dialog-tab import-dialog-tab-active' : 'import-dialog-tab'}
+              onClick={() => setTab('gallery')}
+            >
+              <GridIcon size={13} /> Gallery
+            </button>
+          )}
         </div>
 
         <div className="import-dialog-body">

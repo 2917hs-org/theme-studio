@@ -52,6 +52,21 @@ export function followsSystem(defaultValue?: boolean): boolean {
   return setting?.workspaceValue ?? setting?.globalValue ?? defaultValue ?? setting?.defaultValue ?? false;
 }
 
+/** The id of the theme VS Code is set to use in each mode. Without following the system, one theme covers both. */
+export function selectedThemeIds(): Partial<Record<HostThemeMode, string>> {
+  const config = vscode.workspace.getConfiguration();
+  if (!followsSystem()) {
+    const id = config.get<string>('workbench.colorTheme');
+    return { dark: id, light: id };
+  }
+  return { dark: config.get<string>(PREFERRED_SETTING.dark), light: config.get<string>(PREFERRED_SETTING.light) };
+}
+
+/** Whether a settings change can affect which theme is selected. */
+export function affectsSelection(event: vscode.ConfigurationChangeEvent): boolean {
+  return [...THEME_SETTINGS, 'window.autoDetectColorScheme'].some((key) => event.affectsConfiguration(key));
+}
+
 /** The id of the theme VS Code is showing. */
 export function currentThemeId(): string | undefined {
   const key = followsSystem() ? PREFERRED_SETTING[currentMode()] : 'workbench.colorTheme';

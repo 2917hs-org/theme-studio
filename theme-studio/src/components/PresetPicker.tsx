@@ -1,6 +1,9 @@
 import { lazy, Suspense, useState } from 'react';
 import { THEME_PRESETS, type ThemePreset } from '../theme/presets';
 import { expandPalette } from '../theme/presetPalette';
+import { isUntouchedPreset } from '../theme/isUntouchedPreset';
+import { GALLERY_THEMES } from '../data/gallery';
+import { getVsCodeHost } from '../vscode/host';
 import { useAssignments } from '../store/useAssignments';
 import { track } from '../analytics/track';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -59,7 +62,8 @@ export function PresetPicker({
   language,
   code,
 }: PresetPickerProps) {
-  const { hasThemeIn, importTheme } = useAssignments();
+  const { assignmentsFor, chromeFor, hasThemeIn, importTheme } = useAssignments();
+  const inVsCode = getVsCodeHost() !== null;
   // The preset waiting on confirmation because it would overwrite an
   // existing theme of the same mode — a real modal instead of a timed
   // "click again" state. That pattern looked like the button just didn't
@@ -78,12 +82,15 @@ export function PresetPicker({
       name: preset.name,
       variants: [{ mode: preset.mode, chrome: { background: preset.background, foreground: preset.text }, assignments: next }],
     });
-    onApplied?.(`Applied "${preset.name}".`);
+    // "Applied" means something else in VS Code: the whole window using it.
+    onApplied?.(inVsCode ? `Loaded "${preset.name}" in the studio.` : `Applied "${preset.name}".`);
     track('preset_applied', { preset: preset.id });
   }
 
   function handlePresetClick(preset: ThemePreset) {
-    if (hasThemeIn(preset.mode)) {
+    // Browsing presets in VS Code shouldn't ask every time when there's nothing to lose.
+    const nothingToLose = inVsCode && isUntouchedPreset(preset.mode, assignmentsFor(preset.mode), chromeFor(preset.mode));
+    if (hasThemeIn(preset.mode) && !nothingToLose) {
       setPendingPreset(preset);
       return;
     }
@@ -160,16 +167,18 @@ export function PresetPicker({
               <SparklesIcon size={15} />
               <span className="preset-action-card-label">Describe</span>
             </button>
-            <button
-              id="tour-gallery"
-              type="button"
-              className="preset-action-card"
-              onClick={() => onImportTabChange('gallery')}
-              title="Browse themes other people built here and remix one as your own"
-            >
-              <GridIcon size={15} />
-              <span className="preset-action-card-label">Gallery</span>
-            </button>
+            {(!inVsCode || GALLERY_THEMES.length > 0) && (
+              <button
+                id="tour-gallery"
+                type="button"
+                className="preset-action-card"
+                onClick={() => onImportTabChange('gallery')}
+                title="Browse themes other people built here and remix one as your own"
+              >
+                <GridIcon size={15} />
+                <span className="preset-action-card-label">Gallery</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

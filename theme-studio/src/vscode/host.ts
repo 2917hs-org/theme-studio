@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { HostNotification, HostRequest, HostResponse, LoadStateResult, UndoStateMessage, WebviewMessage } from './protocol';
+import type { HostMessage, HostNotification, HostRequest, HostState, HostThemeMode, LoadStateResult, WebviewMessage } from './protocol';
 
 // The studio's link to VS Code when it runs inside the TintCode extension.
 // On the website nothing ever connects, `getVsCodeHost()` stays null, and
@@ -12,31 +12,41 @@ export interface VsCodeApi {
 export interface VsCodeHost {
   /** The autosaved session VS Code was holding when the studio opened. */
   readonly initialState: unknown;
+  /** The mode VS Code was showing when the studio opened. */
+  readonly initialMode: HostThemeMode;
   request(request: HostRequest): Promise<unknown>;
   notify(notification: HostNotification): void;
 }
 
 let host: VsCodeHost | null = null;
 
-// A new object for every update, so a repeated value still notifies: each one
-// means VS Code's theme just changed.
-let undoState = { canUndo: false };
-const undoListeners = new Set<() => void>();
+const NO_HOST_STATE: HostState = { canUndo: false, themeFiles: {}, selected: [], followsSystem: false };
+let hostState = NO_HOST_STATE;
+const stateListeners = new Set<() => void>();
+const applyListeners = new Set<() => void>();
 
-function setUndoState(canUndo: boolean): void {
-  undoState = { canUndo };
-  for (const listener of undoListeners) listener();
+function setHostState(state: HostState): void {
+  hostState = state;
+  for (const listener of stateListeners) listener();
 }
 
-/** Whether there's an apply to undo. The result's identity changes on every apply and undo. */
-export function useUndoState(): { canUndo: boolean } {
+/** What VS Code is using right now, kept up to date. */
+export function useHostState(): HostState {
   return useSyncExternalStore(
     (listener) => {
-      undoListeners.add(listener);
-      return () => undoListeners.delete(listener);
+      stateListeners.add(listener);
+      return () => stateListeners.delete(listener);
     },
-    () => undoState,
+    () => hostState,
   );
+}
+
+/** Calls `listener` when the apply command or its shortcut is used. Returns a function that stops listening. */
+export function onRunApply(listener: () => void): () => void {
+  applyListeners.add(listener);
+  return () => {
+    applyListeners.delete(listener);
+  };
 }
 
 export function getVsCodeHost(): VsCodeHost | null {
@@ -48,9 +58,10 @@ export async function connectVsCodeHost(api: VsCodeApi): Promise<void> {
   let nextRequestId = 1;
   const pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
 
-  window.addEventListener('message', (event: MessageEvent<HostResponse | UndoStateMessage | undefined>) => {
+  window.addEventListener('message', (event: MessageEvent<HostMessage | undefined>) => {
     const message = event.data;
-    if (message?.type === 'undo-state') setUndoState(message.canUndo);
+    if (message?.type === 'host-state') setHostState(message.host);
+    if (message?.type === 'run-apply') for (const listener of applyListeners) listener();
     if (message?.type !== 'response') return;
     const waiting = pending.get(message.requestId);
     if (!waiting) return;
@@ -66,13 +77,13 @@ export async function connectVsCodeHost(api: VsCodeApi): Promise<void> {
       api.postMessage({ ...body, requestId });
     });
 
-  const { state, canUndo } = (await request({ type: 'load-state' })) as LoadStateResult;
-  setUndoState(canUndo);
-  host = { initialState: state, request, notify: (notification) => api.postMessage(notification) };
+  const loaded = (await request({ type: 'load-state' })) as LoadStateResult;
+  setHostState(loaded.host);
+  host = { initialState: loaded.state, initialMode: loaded.mode, request, notify: (notification) => api.postMessage(notification) };
 }
 
 /** Lets tests go back to behaving like the website. */
 export function disconnectVsCodeHost(): void {
   host = null;
-  setUndoState(false);
+  setHostState(NO_HOST_STATE);
 }

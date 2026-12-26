@@ -10,13 +10,15 @@ import {
   isSingleFileFormat,
   type ExportFormatId,
 } from '../export/exportFormats';
-import { buildVSCodeTheme } from '../theme/themeBuilder';
-import { getVsCodeHost, useUndoState } from '../vscode/host';
+import { getVsCodeHost } from '../vscode/host';
 import { track } from '../analytics/track';
-import { CheckCircleIcon, CopyIcon, ExportIcon, RotateCcwIcon } from './icons';
+import { CheckCircleIcon, CopyIcon, ExportIcon } from './icons';
 
 const MODES: ThemeMode[] = ['dark', 'light'];
 const MODE_LABEL: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light' };
+
+// What a hand-colored theme is called in VS Code until it's given a name.
+const UNNAMED_THEME = 'My Theme';
 
 interface ExportPanelProps {
   /** Opens the icon theme picker. */
@@ -53,16 +55,12 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   // The browser doesn't change mid-session, so this only ever needs computing once.
   const [detectedOS] = useState(detectOS);
   const [format, setFormat] = useState<ExportFormatId>('vscode');
-  // Set only inside the VS Code extension, which applies and installs themes
-  // itself instead of downloading them.
+  // Set only inside the VS Code extension, which installs themes itself
+  // instead of downloading them. Applying is in ApplyControls.
   const host = getVsCodeHost();
-  const appliesDirectly = host !== null && format === 'vscode';
-  const [hostAction, setHostAction] = useState<'apply' | 'undo' | 'install' | 'save' | null>(null);
+  const installsDirectly = host !== null && format === 'vscode';
+  const [hostAction, setHostAction] = useState<'install' | 'save' | null>(null);
   const [hostMessage, setHostMessage] = useState<string | null>(null);
-  const undoState = useUndoState();
-  // An undo from the Command Palette makes an "Applied…" message here untrue.
-  // The panel's own actions set their message after this, once VS Code answers.
-  useEffect(() => setHostMessage(null), [undoState]);
 
   useEffect(
     () => () => {
@@ -108,8 +106,13 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   // follows that one theme — otherwise a pair's dark and light files would
   // both be named after the pair and overwrite each other.
   const singleFile = isSingleFileFormat(format);
-  const autoThemeName =
-    singleFile && modesToExport.length > 1
+  const oneOfPair = singleFile && modesToExport.length > 1;
+  // In VS Code the name is what the theme picker will show, so it reads like one.
+  const autoThemeName = host
+    ? oneOfPair
+      ? `${productThemeNameFor(mode) ?? UNNAMED_THEME} ${MODE_LABEL[mode]}`
+      : (productThemeName ?? UNNAMED_THEME)
+    : oneOfPair
       ? composeAutoThemeName(productThemeNameFor(mode), pairedIconTheme, mode)
       : composeAutoThemeName(productThemeName, pairedIconTheme, modeSuffix);
   // Remembers the last name it filled so that React's dev-mode double run of
@@ -145,7 +148,7 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
     // from the filename below, and still allowed to fall back to the raw
     // product name/'vsts' the way it always has; unlike the filename, nothing
     // requires this to look like a slug.
-    const productComponent = (themeNameAutoTracked ? productThemeName : trimmedThemeName) || 'vsts';
+    const productComponent = (themeNameAutoTracked ? productThemeName : trimmedThemeName) || (host ? UNNAMED_THEME : 'vsts');
     // A pair of two different themes keeps each one's own name in VS Code's
     // picker. A typed name, or one theme's own dark and light, falls back to
     // the builder's "<name> Dark" / "<name> Light".
@@ -179,7 +182,7 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   }
 
   /** Runs one request against VS Code, which answers with the message to show. */
-  async function runInVsCode(action: 'apply' | 'undo' | 'install' | 'save', run: () => Promise<string | null>) {
+  async function runInVsCode(action: 'install' | 'save', run: () => Promise<string | null>) {
     setExportError(null);
     setHostMessage(null);
     setHostAction(action);
@@ -190,22 +193,6 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
     } finally {
       setHostAction(null);
     }
-  }
-
-  function handleApply() {
-    if (!host) return;
-    void runInVsCode('apply', async () => {
-      const themes = exportModes.map((m) => ({
-        mode: m,
-        theme: buildVSCodeTheme(`TintCode ${MODE_LABEL[m]}`, m, assignmentsFor(m), chromeFor(m)),
-      }));
-      return String(await host.request({ type: 'apply-theme', activeMode: mode, themes }));
-    });
-  }
-
-  function handleUndo() {
-    if (!host) return;
-    void runInVsCode('undo', async () => String(await host.request({ type: 'undo-apply' })));
   }
 
   function handleInstall() {
@@ -369,29 +356,6 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
         </div>
       </label>
 
-      {appliesDirectly && (
-        <div className="export-apply">
-          <div className="export-apply-row">
-            <button className="export-btn" onClick={handleApply} disabled={!hasColors || hostAction !== null}>
-              <CheckCircleIcon size={15} /> {hostAction === 'apply' ? 'Applying…' : 'Apply to VS Code'}
-            </button>
-            {undoState.canUndo && (
-              <button
-                className="export-btn export-btn-secondary"
-                onClick={handleUndo}
-                disabled={hostAction !== null}
-                title="Go back to how VS Code looked before the last apply"
-              >
-                <RotateCcwIcon size={13} /> {hostAction === 'undo' ? 'Undoing…' : 'Undo'}
-              </button>
-            )}
-          </div>
-          <span className="field-hint">
-            Updates your TintCode theme. To keep this one separately, give it a name and save it.
-          </span>
-        </div>
-      )}
-
       <div className="export-actions">
         <input
           type="text"
@@ -408,11 +372,11 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
           maxLength={60}
         />
         <button
-          className={appliesDirectly ? 'export-btn export-btn-secondary' : 'export-btn'}
-          onClick={host ? (appliesDirectly ? handleInstall : handleSaveFile) : handleExport}
+          className={installsDirectly ? 'export-btn export-btn-secondary' : 'export-btn'}
+          onClick={host ? (installsDirectly ? handleInstall : handleSaveFile) : handleExport}
           disabled={!canExport || isExporting || hostAction !== null}
         >
-          {appliesDirectly ? (
+          {installsDirectly ? (
             <>
               <ExportIcon size={15} /> {hostAction === 'install' ? 'Saving…' : 'Save as permanent theme'}
             </>
@@ -441,33 +405,35 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
       <div className="export-hints">
         <span className={`field-hint${hasColors && (!hasValidName || (singleFile && !singleFileFormatReady)) ? ' field-hint-error' : ''}`}>
           {!hasColors
-            ? `Color at least one token to enable ${appliesDirectly ? 'applying' : 'export'}.`
+            ? `Color at least one token to enable ${installsDirectly ? 'saving' : 'export'}.`
             : singleFile && !singleFileFormatReady
               ? `Color a few more tokens — a keyword, a string, a function — for a coherent ${formatLabel} palette.`
               : !hasValidName
-                ? `Give your theme a name to enable ${appliesDirectly ? 'saving it' : 'export'}.`
+                ? `Give your theme a name to enable ${installsDirectly ? 'saving it' : 'export'}.`
                 : singleFile
                   ? `Exporting ${mode === 'dark' ? 'Dark' : 'Light'} as ${formatLabel} — whatever you've colored so far.`
-                  : appliesDirectly
-                    ? `Includes ${exportModes.map((m) => MODE_LABEL[m]).join(' + ')} — whatever you've colored so far.`
+                  : installsDirectly
+                    ? exportModes.length > 1
+                      ? "Installs Dark + Light as their own extension. VS Code switches between them with your system's dark/light mode, unless you've turned that off."
+                      : `Installs ${MODE_LABEL[exportModes[0]]} as its own extension. It keeps these colors when you apply something else.`
                   : exportModes.length > 1
                     ? "Exporting Dark + Light as one extension — VS Code switches between them with your system's dark/light mode."
                     : `Exporting ${MODE_LABEL[exportModes[0]]} — whatever you've colored so far.`}
         </span>
-        {hasValidName && !appliesDirectly && (
+        {hasValidName && !installsDirectly && (
           <span className="field-hint export-filename-hint">
-            Downloads as <span className="export-filename">{singleFile ? singleFileFilename : `${slugify(trimmedThemeName)}.vsix`}</span>
+            {host ? 'Saves as' : 'Downloads as'} <span className="export-filename">{singleFile ? singleFileFilename : `${slugify(trimmedThemeName)}.vsix`}</span>
           </span>
         )}
         {!singleFile && pairedIconTheme && (
           <span className="field-hint">
-            {appliesDirectly ? 'Saving also' : 'Also'} installs <b>{pairedIconTheme.displayName}</b> as a recommended icon theme.
+            {installsDirectly ? 'Saving also' : 'Also'} installs <b>{pairedIconTheme.displayName}</b> as a recommended icon theme.
           </span>
         )}
         <span className="field-hint">
           {format === 'vscode' && !host && 'Go to VS Code: Extensions → "…" menu → Install from VSIX…'}
-          {format === 'windows-terminal' && 'Paste the downloaded JSON into Windows Terminal\'s settings.json, inside the "schemes" array.'}
-          {format === 'iterm2' && 'In iTerm2: Preferences → Profiles → Colors → Color Presets… → Import…, then select the downloaded file.'}
+          {format === 'windows-terminal' && 'Paste the JSON into Windows Terminal\'s settings.json, inside the "schemes" array.'}
+          {format === 'iterm2' && 'In iTerm2: Preferences → Profiles → Colors → Color Presets… → Import…, then select the file.'}
           {format === 'zed' && (
             <>
               In Zed: save the file to <span className="export-filename">~/.config/zed/themes/</span>, then pick it from the theme

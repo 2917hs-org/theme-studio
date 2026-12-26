@@ -66,6 +66,8 @@ If `history.json` has an entry without its `before`/`after` data, every undo fai
 
 ## Usability
 
+**Update, same day:** on the `dev-ux` branch, the white first screen, the confirmation on every preset, the technical names, the empty Gallery (now hidden) and the "Downloads as…" wording are fixed. Saving a pair now mentions the system's dark/light mode. Undo still leaves the studio's colors alone, so work in progress isn't lost, but the Apply button now shows when they differ from VS Code's.
+
 - **The first screen is white** in a dark VS Code window, because the studio always starts in light mode. It could start in VS Code's current mode.
 - **Undo doesn't cover "Save as permanent theme."** Saving a pair also makes VS Code follow the system's dark/light mode. The README explains this, but the studio doesn't mention it.
 - **Undo changes VS Code but not the studio.** The studio keeps the newer colors, so applying again brings them back.
