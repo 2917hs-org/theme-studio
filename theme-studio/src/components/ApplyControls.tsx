@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAssignments } from '../store/useAssignments';
+import { REGULAR_WEIGHT } from '../theme/fontWeight';
 import type { ThemeMode } from '../theme/mode';
 import { buildVSCodeTheme } from '../theme/themeBuilder';
 import { onRunApply, useHostState, type VsCodeHost } from '../vscode/host';
@@ -20,7 +21,8 @@ interface ApplyControlsProps {
 
 /** Applying and undoing, always in reach at the top of the studio. Only inside the VS Code extension. */
 export function ApplyControls({ host, onMessage, onError }: ApplyControlsProps) {
-  const { mode, assignmentsFor, chromeFor, hasThemeIn } = useAssignments();
+  const { mode, assignmentsFor, chromeFor, hasThemeIn, fontWeight } = useAssignments();
+  const weightToApply = fontWeight === REGULAR_WEIGHT ? null : fontWeight;
   const { canUndo, ...hostState } = useHostState();
   const [action, setAction] = useState<'apply' | 'undo' | null>(null);
 
@@ -32,7 +34,7 @@ export function ApplyControls({ host, onMessage, onError }: ApplyControlsProps) 
       })),
     [hasThemeIn, assignmentsFor, chromeFor],
   );
-  const live = isLive(themes, mode, hostState);
+  const live = isLive(themes, mode, weightToApply, hostState);
 
   const run = useCallback(
     async (next: 'apply' | 'undo', request: Parameters<VsCodeHost['request']>[0]) => {
@@ -55,8 +57,8 @@ export function ApplyControls({ host, onMessage, onError }: ApplyControlsProps) 
       onMessage('Pick a preset or color a token first.');
       return;
     }
-    void run('apply', { type: 'apply-theme', activeMode: mode, themes });
-  }, [action, themes, mode, run, onMessage]);
+    void run('apply', { type: 'apply-theme', activeMode: mode, themes, fontWeight: weightToApply });
+  }, [action, themes, mode, weightToApply, run, onMessage]);
 
   useEffect(() => onRunApply(apply), [apply]);
 

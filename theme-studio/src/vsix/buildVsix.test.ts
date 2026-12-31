@@ -150,6 +150,14 @@ describe('buildVsixBlob', () => {
     expect(pkg.contributes.configurationDefaults).toBeUndefined()
   })
 
+  it('sets a default letter thickness only when it was changed', async () => {
+    const variants = [{ mode: 'dark' as const, assignments: new Map([['keyword', '#ff0000']]) }]
+    const manifest = async (weight?: number) =>
+      JSON.parse(strFromU8((await unzip(buildVsixBlobSync('Midnight', variants, null, undefined, weight)))['extension/package.json']))
+    expect((await manifest(600)).contributes.configurationDefaults).toEqual({ 'editor.fontWeight': '600' })
+    expect((await manifest(400)).contributes.configurationDefaults).toBeUndefined()
+  })
+
   it('bundles both modes as two theme entries in one package when both are provided', async () => {
     const blob = await buildVsixBlob('Midnight', [
       { mode: 'dark', assignments: new Map([['keyword', '#ff0000']]) },

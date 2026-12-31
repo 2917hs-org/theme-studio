@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ThemeMode } from '../theme/mode';
 import type { ChromeOverride } from '../theme/chrome';
+import { clampFontWeight, REGULAR_WEIGHT } from '../theme/fontWeight';
+import { clampContrast, emptySlot, lockContrast, resolveSlot, type ThemeSlot } from '../theme/contrast';
 import type { ImportedTheme } from '../theme/importTheme';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
-import { clearPersistedTheme, hasMeaningfulContent, loadPersistedTheme, savePersistedTheme } from './persistedTheme';
+import { clearPersistedTheme, hasMeaningfulContent, loadPersistedTheme, savePersistedTheme, type PersistedTheme } from './persistedTheme';
 import { getVsCodeHost } from '../vscode/host';
 import { DEFAULT_THEME_NAME } from './defaultThemeName';
 import { AssignmentsContext } from './assignmentsContextCore';
@@ -16,12 +18,18 @@ const MAX_RECENT_COLORS = 12;
 // doesn't write to localStorage on every frame.
 const PERSIST_DEBOUNCE_MS = 500;
 
-function emptyAssignmentsByMode(): Record<ThemeMode, Map<string, string>> {
-  return { dark: new Map(), light: new Map() };
+function emptySlots(): Record<ThemeMode, ThemeSlot> {
+  return { dark: emptySlot(), light: emptySlot() };
 }
 
-function emptyChromeByMode(): Record<ThemeMode, ChromeOverride> {
-  return { dark: {}, light: {} };
+function restoredSlot(state: PersistedTheme, m: ThemeMode): ThemeSlot {
+  return {
+    assignments: new Map(state.assignments[m] ?? []),
+    chrome: state.chrome[m] ?? {},
+    contrast: clampContrast(state.contrast?.[m]?.amount),
+    backgroundContrast: clampContrast(state.contrast?.[m]?.background),
+    lockedText: state.contrast?.[m]?.lockedText,
+  };
 }
 
 function emptyNamesByMode(): Record<ThemeMode, string | null> {
@@ -44,11 +52,15 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
     // An empty session in VS Code has no colors for its mode to matter to.
     restored && (wasRestored || !getVsCodeHost()) ? restored.mode : defaultMode(),
   );
-  const [assignmentsByMode, setAssignmentsByMode] = useState<Record<ThemeMode, Map<string, string>>>(() =>
-    restored
-      ? { dark: new Map(restored.assignments.dark ?? []), light: new Map(restored.assignments.light ?? []) }
-      : emptyAssignmentsByMode(),
+  // What the user picked, before contrast. Everything outside this file sees
+  // the resolved colors below instead, so the preview, exports, share links
+  // and VS Code can't disagree about what the slider did.
+  const [slots, setSlots] = useState<Record<ThemeMode, ThemeSlot>>(() =>
+    restored ? { dark: restoredSlot(restored, 'dark'), light: restoredSlot(restored, 'light') } : emptySlots(),
   );
+  const dark = useMemo(() => resolveSlot('dark', slots.dark), [slots.dark]);
+  const light = useMemo(() => resolveSlot('light', slots.light), [slots.light]);
+  const resolved = useMemo(() => ({ dark, light }), [dark, light]);
   const [themeName, setThemeName] = useState(restored?.themeName ?? DEFAULT_THEME_NAME);
   // Sessions saved before this flag was persisted can't say whether their
   // `themeName` was typed or auto-filled, so it's treated as typed.
@@ -60,18 +72,16 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
     ...restored?.productThemeNames,
   }));
   const [recentColors, setRecentColors] = useState<string[]>([]);
-  const [chromeByMode, setChromeByMode] = useState<Record<ThemeMode, ChromeOverride>>(() =>
-    restored ? { dark: restored.chrome.dark ?? {}, light: restored.chrome.light ?? {} } : emptyChromeByMode(),
-  );
+  const [fontWeight, setFontWeightState] = useState(() => clampFontWeight(restored?.fontWeight));
+  const setFontWeight = useCallback((weight: number) => setFontWeightState(clampFontWeight(weight)), []);
   const [pairedIconTheme, setPairedIconTheme] = useState<PairedIconTheme | null>(restored?.pairedIconTheme ?? null);
 
   const setColor = useCallback(
     (scope: string, color: string, targetMode?: ThemeMode) => {
       const m = targetMode ?? mode;
-      setAssignmentsByMode((prev) => {
-        const next = { ...prev, [m]: new Map(prev[m]) };
-        next[m].set(scope, color);
-        return next;
+      setSlots((prev) => {
+        const slot = lockContrast(m, prev[m]);
+        return { ...prev, [m]: { ...slot, assignments: new Map(slot.assignments).set(scope, color) } };
       });
       setRecentColors((prev) => {
         const withoutDupe = prev.filter((c) => c.toLowerCase() !== color.toLowerCase());
@@ -84,34 +94,56 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
   const clearColor = useCallback(
     (scope: string, targetMode?: ThemeMode) => {
       const m = targetMode ?? mode;
-      setAssignmentsByMode((prev) => {
-        const next = { ...prev, [m]: new Map(prev[m]) };
-        next[m].delete(scope);
-        return next;
+      setSlots((prev) => {
+        const assignments = new Map(prev[m].assignments);
+        assignments.delete(scope);
+        return { ...prev, [m]: { ...prev[m], assignments } };
       });
     },
     [mode],
   );
 
   const clearAllColors = useCallback(() => {
-    setAssignmentsByMode(emptyAssignmentsByMode());
+    setSlots((prev) => ({
+      dark: { ...prev.dark, assignments: new Map(), contrast: 0, lockedText: undefined },
+      light: { ...prev.light, assignments: new Map(), contrast: 0, lockedText: undefined },
+    }));
   }, []);
 
   const replaceAssignments = useCallback((targetMode: ThemeMode, assignments: Map<string, string>) => {
-    setAssignmentsByMode((prev) => ({ ...prev, [targetMode]: new Map(assignments) }));
+    setSlots((prev) => ({
+      ...prev,
+      [targetMode]: { ...prev[targetMode], assignments: new Map(assignments), contrast: 0, lockedText: undefined },
+    }));
   }, []);
 
-  const assignmentsFor = useCallback((m: ThemeMode) => assignmentsByMode[m], [assignmentsByMode]);
+  const assignmentsFor = useCallback((m: ThemeMode) => resolved[m].assignments, [resolved]);
 
   const setChrome = useCallback((targetMode: ThemeMode, chrome: ChromeOverride) => {
-    setChromeByMode((prev) => ({ ...prev, [targetMode]: { ...prev[targetMode], ...chrome } }));
+    setSlots((prev) => ({
+      ...prev,
+      [targetMode]: {
+        ...prev[targetMode],
+        chrome: { ...prev[targetMode].chrome, ...chrome },
+        // A background picked now is used exactly as picked.
+        ...('background' in chrome ? { backgroundContrast: 0 } : {}),
+      },
+    }));
   }, []);
 
-  const chromeFor = useCallback((m: ThemeMode) => chromeByMode[m], [chromeByMode]);
+  const setContrast = useCallback((targetMode: ThemeMode, contrast: number) => {
+    setSlots((prev) => ({ ...prev, [targetMode]: { ...prev[targetMode], contrast: clampContrast(contrast) } }));
+  }, []);
+
+  const setBackgroundContrast = useCallback((targetMode: ThemeMode, contrast: number) => {
+    setSlots((prev) => ({ ...prev, [targetMode]: { ...prev[targetMode], backgroundContrast: clampContrast(contrast) } }));
+  }, []);
+
+  const chromeFor = useCallback((m: ThemeMode) => resolved[m].chrome, [resolved]);
 
   const hasThemeIn = useCallback(
-    (m: ThemeMode) => assignmentsByMode[m].size > 0 || Boolean(chromeByMode[m].background || chromeByMode[m].foreground),
-    [assignmentsByMode, chromeByMode],
+    (m: ThemeMode) => resolved[m].assignments.size > 0 || Boolean(resolved[m].chrome.background || resolved[m].chrome.foreground),
+    [resolved],
   );
 
   const productThemeNameFor = useCallback((m: ThemeMode) => productNamesByMode[m], [productNamesByMode]);
@@ -131,8 +163,7 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
 
   const removeTheme = useCallback(
     (m: ThemeMode) => {
-      setAssignmentsByMode((prev) => ({ ...prev, [m]: new Map() }));
-      setChromeByMode((prev) => ({ ...prev, [m]: {} }));
+      setSlots((prev) => ({ ...prev, [m]: emptySlot() }));
       setProductNamesByMode((prev) => ({ ...prev, [m]: null }));
       if (hasThemeIn(otherMode(m))) setMode(otherMode(m));
     },
@@ -145,14 +176,11 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
       for (const variant of theme.variants) next[variant.mode] = theme.name;
       return next;
     });
-    setAssignmentsByMode((prev) => {
-      const next = replaceAll ? emptyAssignmentsByMode() : { ...prev };
-      for (const variant of theme.variants) next[variant.mode] = variant.assignments;
-      return next;
-    });
-    setChromeByMode((prev) => {
-      const next = replaceAll ? emptyChromeByMode() : { ...prev };
-      for (const variant of theme.variants) next[variant.mode] = variant.chrome;
+    setSlots((prev) => {
+      const next = replaceAll ? emptySlots() : { ...prev };
+      for (const variant of theme.variants) {
+        next[variant.mode] = { ...emptySlot(), assignments: variant.assignments, chrome: variant.chrome };
+      }
       return next;
     });
     setMode(theme.variants[0].mode);
@@ -164,8 +192,8 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
 
   const resetAll = useCallback(() => {
     setMode(defaultMode());
-    setAssignmentsByMode(emptyAssignmentsByMode());
-    setChromeByMode(emptyChromeByMode());
+    setSlots(emptySlots());
+    setFontWeightState(REGULAR_WEIGHT);
     setThemeName(DEFAULT_THEME_NAME);
     setThemeNameAutoTracked(true);
     setProductNamesByMode(emptyNamesByMode());
@@ -190,10 +218,15 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
         mode,
         themeName,
         assignments: {
-          dark: [...assignmentsByMode.dark.entries()],
-          light: [...assignmentsByMode.light.entries()],
+          dark: [...slots.dark.assignments.entries()],
+          light: [...slots.light.assignments.entries()],
         },
-        chrome: chromeByMode,
+        chrome: { dark: slots.dark.chrome, light: slots.light.chrome },
+        contrast: {
+          dark: { amount: slots.dark.contrast, background: slots.dark.backgroundContrast, lockedText: slots.dark.lockedText },
+          light: { amount: slots.light.contrast, background: slots.light.backgroundContrast, lockedText: slots.light.lockedText },
+        },
+        fontWeight,
         pairedIconTheme,
         productThemeNames: productNamesByMode,
         themeNameAutoTracked,
@@ -202,17 +235,23 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
     return () => {
       if (persistTimeoutRef.current) clearTimeout(persistTimeoutRef.current);
     };
-  }, [mode, themeName, assignmentsByMode, chromeByMode, pairedIconTheme, productNamesByMode, themeNameAutoTracked]);
+  }, [mode, themeName, slots, fontWeight, pairedIconTheme, productNamesByMode, themeNameAutoTracked]);
 
   const value = useMemo(
     () => ({
       mode,
       setMode,
-      assignments: assignmentsByMode[mode],
+      assignments: resolved[mode].assignments,
       assignmentsFor,
-      chrome: chromeByMode[mode],
+      chrome: resolved[mode].chrome,
       chromeFor,
       setChrome,
+      contrast: slots[mode].contrast,
+      setContrast,
+      backgroundContrast: slots[mode].backgroundContrast,
+      setBackgroundContrast,
+      fontWeight,
+      setFontWeight,
       hasThemeIn,
       removeTheme,
       themeName,
@@ -235,11 +274,15 @@ export function AssignmentsProvider({ children }: { children: ReactNode }) {
     }),
     [
       mode,
-      assignmentsByMode,
+      slots,
+      resolved,
       assignmentsFor,
-      chromeByMode,
       chromeFor,
       setChrome,
+      setContrast,
+      setBackgroundContrast,
+      fontWeight,
+      setFontWeight,
       hasThemeIn,
       removeTheme,
       themeName,

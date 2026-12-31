@@ -20,7 +20,7 @@ export interface VsCodeHost {
 
 let host: VsCodeHost | null = null;
 
-const NO_HOST_STATE: HostState = { canUndo: false, themeFiles: {}, selected: [], followsSystem: false };
+const NO_HOST_STATE: HostState = { canUndo: false, themeFiles: {}, selected: [], followsSystem: false, fontWeight: null };
 let hostState = NO_HOST_STATE;
 const stateListeners = new Set<() => void>();
 const applyListeners = new Set<() => void>();

@@ -30,6 +30,7 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
     mode,
     assignmentsFor,
     chromeFor,
+    fontWeight,
     themeName,
     setThemeName,
     themeNameAutoTracked,
@@ -167,7 +168,7 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
   // async gap beforehand, so nothing here may sit behind an `await`.
   function buildCurrentVsix(): { blob: Blob; filename: string } {
     const { productComponent, variants } = vsixContents();
-    const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme);
+    const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme, undefined, fontWeight);
     // Slugifies the box's *own* text directly, rather than re-deriving a
     // name from productThemeName/pairedIconTheme the way this used to —
     // that second derivation is exactly what let a custom-typed box value
@@ -199,9 +200,13 @@ export function ExportPanel({ onSelectIconTheme }: ExportPanelProps) {
     if (!host) return;
     void runInVsCode('install', async () => {
       const { productComponent, variants } = vsixContents();
-      const blob = buildVsixBlobSync(productComponent, variants, pairedIconTheme, {
-        version: `1.0.${Math.floor(Date.now() / 1000)}`,
-      });
+      const blob = buildVsixBlobSync(
+        productComponent,
+        variants,
+        pairedIconTheme,
+        { version: `1.0.${Math.floor(Date.now() / 1000)}` },
+        fontWeight,
+      );
       const vsix = new Uint8Array(await blob.arrayBuffer());
       const { extensionId, themes } = describeDirectInstall(productComponent, variants, pairedIconTheme);
       return String(await host.request({ type: 'install-theme', activeMode: mode, extensionId, vsix, themes }));

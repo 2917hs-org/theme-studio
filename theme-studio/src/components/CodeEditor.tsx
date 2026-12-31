@@ -42,7 +42,7 @@ export function CodeEditor({ language, code, isolate, onTokenSelect }: CodeEdito
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const languageRef = useRef<LanguageDef>(language);
   const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
-  const { assignments, mode, chrome } = useAssignments();
+  const { assignments, mode, chrome, fontWeight } = useAssignments();
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
@@ -52,12 +52,16 @@ export function CodeEditor({ language, code, isolate, onTokenSelect }: CodeEdito
   // starting dark and correcting a moment later).
   useEffect(() => {
     if (!containerRef.current) return;
+    // Inside VS Code, the user's own editor font: which thicknesses exist depends on it.
+    const vsCodeFont = getComputedStyle(document.documentElement).getPropertyValue('--vscode-editor-font-family').trim();
     monaco.editor.defineTheme(liveThemeName(mode, isolate, chrome), buildMonacoTheme(mode, assignments, { isolate, chrome }));
     const editor = monaco.editor.create(containerRef.current, {
       value: '',
       readOnly: true,
       minimap: { enabled: false },
       fontSize: 14,
+      fontWeight: String(fontWeight),
+      ...(vsCodeFont ? { fontFamily: vsCodeFont } : {}),
       automaticLayout: true,
       theme: liveThemeName(mode, isolate, chrome),
       renderLineHighlight: 'none',
@@ -168,6 +172,10 @@ export function CodeEditor({ language, code, isolate, onTokenSelect }: CodeEdito
     monaco.editor.defineTheme(liveThemeName(mode, isolate, chrome), buildMonacoTheme(mode, assignments, { isolate, chrome }));
     monaco.editor.setTheme(liveThemeName(mode, isolate, chrome));
   }, [mode, assignments, isolate, chrome]);
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({ fontWeight: String(fontWeight) });
+  }, [fontWeight]);
 
   return (
     <div className="editor-container">

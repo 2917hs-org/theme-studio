@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { REGULAR_WEIGHT } from '../theme/fontWeight';
 import { useAssignments } from '../store/useAssignments';
 import { buildShareLink } from '../share/shareLink';
 import { CheckCircleIcon, CopyIcon, LinkedInIcon, XIcon, RedditIcon, HackerNewsIcon } from './icons';
@@ -56,7 +57,7 @@ interface SharePanelProps {
 }
 
 export function SharePanel({ onCopied }: SharePanelProps) {
-  const { mode, themeName, productThemeName, productThemeNameFor, assignmentsFor, chromeFor, pairedIconTheme } = useAssignments();
+  const { mode, themeName, productThemeName, productThemeNameFor, assignmentsFor, chromeFor, pairedIconTheme, fontWeight } = useAssignments();
   const [justCopied, setJustCopied] = useState(false);
   // Only shown if the clipboard write itself fails (permission denied,
   // unsupported browser) — the link is still right there to select by hand,
@@ -81,6 +82,7 @@ export function SharePanel({ onCopied }: SharePanelProps) {
       },
       chrome: { dark: chromeFor('dark'), light: chromeFor('light') },
       pairedIconTheme,
+      ...(fontWeight === REGULAR_WEIGHT ? {} : { fontWeight }),
     });
   }
 

@@ -11,6 +11,8 @@ export interface ApplyThemeRequest {
   activeMode: HostThemeMode;
   /** Only the modes with something in them; the other TintCode theme is left as it was. */
   themes: Array<{ mode: HostThemeMode; theme: object }>;
+  /** For `editor.fontWeight`. Null takes back a thickness set by an earlier apply, and otherwise leaves the setting alone. */
+  fontWeight: number | null;
 }
 
 /** Installs a generated .vsix as its own extension, independent of TintCode. */
@@ -47,6 +49,8 @@ export interface HostState {
   selected: HostThemeMode[];
   /** Whether VS Code follows the system's dark/light mode. */
   followsSystem: boolean;
+  /** The letter thickness an apply set, while it's still in use. */
+  fontWeight: number | null;
 }
 
 export interface LoadStateResult {

@@ -2,14 +2,19 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hasTourBeenDismissed } from '../store/tourStorage'
+import { AssignmentsProvider } from '../store/AssignmentsContext'
+import { AdjustSliders } from './AdjustSliders'
 import { SiteTour } from './SiteTour'
 
 beforeEach(() => {
   localStorage.clear()
+  // jsdom doesn't implement scrolling.
+  Element.prototype.scrollIntoView = vi.fn()
 })
 
 afterEach(() => {
   localStorage.clear()
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
 
 describe('SiteTour', () => {
@@ -26,6 +31,21 @@ describe('SiteTour', () => {
     expect(screen.getByRole('dialog', { name: 'Start with a preset' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('dialog', { name: 'Welcome to VS Code Theme Studio' })).toBeInTheDocument()
+  })
+
+  it('spotlights the sliders on their step', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <AssignmentsProvider>
+        <AdjustSliders />
+        <SiteTour onDone={vi.fn()} />
+      </AssignmentsProvider>,
+    )
+    while (!screen.queryByRole('dialog', { name: 'Fine-tune the whole theme' })) {
+      expect(container.querySelector('.tour-spotlight')).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+    }
+    expect(container.querySelector('.tour-spotlight')).not.toBeNull()
   })
 
   it('calls onDone without persisting dismissal when finished with the checkbox unchecked', async () => {
