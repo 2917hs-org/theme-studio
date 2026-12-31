@@ -12,16 +12,25 @@ import type { PairedIconTheme } from '../marketplace/searchMarketplace';
 export interface AssignmentsContextValue {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
-  /** The active mode's assignments — what the editor/inspector should use. */
+  /** The active mode's assignments, contrast applied — what the editor/inspector should use. */
   assignments: Map<string, string>;
   /** Read either mode's assignments regardless of which is active (for export). */
   assignmentsFor: (mode: ThemeMode) => Map<string, string>;
-  /** The active mode's background/text override, if any. */
+  /** The active mode's background/text override, if any, contrast applied. */
   chrome: ChromeOverride;
   /** Read either mode's chrome override regardless of which is active (for export). */
   chromeFor: (mode: ThemeMode) => ChromeOverride;
   /** Merges into the existing override for that mode — omit a field to leave it as-is. */
   setChrome: (mode: ThemeMode, chrome: ChromeOverride) => void;
+  /** The active mode's code contrast slider, -100 (softest) to 100 (sharpest); 0 shows the colors as picked. Already applied to every color read from here. Picking a color locks in what's on screen and returns this to 0, so the picked color stays exact. */
+  contrast: number;
+  setContrast: (mode: ThemeMode, contrast: number) => void;
+  /** The same for the background alone, already applied to `chrome`. Picking a background returns it to 0. */
+  backgroundContrast: number;
+  setBackgroundContrast: (mode: ThemeMode, contrast: number) => void;
+  /** Letter thickness, 100-900. One value for both modes, because VS Code's own setting can't differ per theme. 400 means not set. */
+  fontWeight: number;
+  setFontWeight: (weight: number) => void;
   themeName: string;
   setThemeName: (name: string) => void;
   /** Whether the Theme name field should keep following the "vsts-[product]-[icon]" auto-fill as presets/icon pairings change — true until the user directly edits the field, and re-armed by resetAll(). Lives here (not as component-local state in ExportPanel) so resetAll can actually clear it; see ExportPanel.tsx's auto-fill effect for how it's used. */

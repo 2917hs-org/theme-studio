@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- New **Background contrast** slider: make the background softer or sharper, keeping its color.
+- New **Code contrast** slider: make the code colors softer or sharper without changing the background.
+- New **Letter thickness** slider: make code thinner or bolder. Applying sets VS Code's `editor.fontWeight`, and **Undo apply** puts yours back. Many fonts only have regular and bold.
+- Each slider has its own reset, which brings back the original.
+- The studio shows how readable your text and weakest color are, and warns when a color is hard to read.
+
 ## 0.9.0
 
 - **Apply to VS Code** and **Undo apply** are always at the top of the studio, and `Cmd+S` / `Ctrl+S` applies too.

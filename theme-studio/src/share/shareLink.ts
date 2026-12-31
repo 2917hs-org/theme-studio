@@ -23,6 +23,8 @@ export interface ShareLinkPayload {
   assignments: Partial<Record<ThemeMode, Array<[string, string]>>>;
   chrome: Partial<Record<ThemeMode, ChromeOverride>>;
   pairedIconTheme: PairedIconTheme | null;
+  /** Letter thickness. Optional so older links still open. */
+  fontWeight?: number;
 }
 
 export type DecodeShareLinkResult =

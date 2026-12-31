@@ -4,6 +4,7 @@ import type { TokenSelection } from './components/CodeEditor';
 import { LanguagePicker } from './components/LanguagePicker';
 import { PresetPicker } from './components/PresetPicker';
 import type { ImportTab } from './components/ImportThemeDialog';
+import { AdjustSliders } from './components/AdjustSliders';
 import { ModeSwitcher } from './components/ModeSwitcher';
 import { ThemePairStrip } from './components/ThemePairStrip';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -20,6 +21,7 @@ import { useToast } from './components/useToast';
 import { SpotlightIcon, RefreshIcon, RotateCcwIcon, CursorClickIcon, SwatchIcon, CloseIcon, ExportIcon, Share2Icon, CompassIcon } from './components/icons';
 import { AssignmentsProvider } from './store/AssignmentsContext';
 import { useAssignments } from './store/useAssignments';
+import { REGULAR_WEIGHT } from './theme/fontWeight';
 import { DEFAULT_THEME_NAME } from './store/defaultThemeName';
 import { dismissTour, hasTourBeenDismissed } from './store/tourStorage';
 import { downloadInFlight } from './vsix/buildVsix';
@@ -60,6 +62,8 @@ function AppInner() {
     setProductThemeName,
     pairedIconTheme,
     setPairedIconTheme,
+    fontWeight,
+    setFontWeight,
     importTheme,
     resetAll,
     wasRestored,
@@ -124,6 +128,7 @@ function AppInner() {
     setProductThemeName(names.dark, 'dark');
     setProductThemeName(names.light, 'light');
     setPairedIconTheme(payload.pairedIconTheme);
+    setFontWeight(payload.fontWeight ?? REGULAR_WEIGHT);
   }
 
   // Runs once at mount, before the user can do anything that would count as
@@ -251,7 +256,8 @@ function AppInner() {
       chromeDirty('light') ||
       language.id !== LANGUAGES[0].id ||
       themeName !== DEFAULT_THEME_NAME ||
-      pairedIconTheme !== null
+      pairedIconTheme !== null ||
+      fontWeight !== REGULAR_WEIGHT
     );
   }
 
@@ -399,6 +405,7 @@ function AppInner() {
           <div className="pinned-controls">
             <ThemePairStrip />
             <ModeSwitcher />
+            <AdjustSliders />
           </div>
 
           <CollapsibleSection
@@ -468,7 +475,7 @@ function AppInner() {
           title="Reset everything?"
           body={
             <>
-              This clears every color assignment, custom background/text color, theme name, and paired icon theme, and puts
+              This clears every color assignment, custom background/text color, theme name, letter thickness, and paired icon theme, and puts
               the language and layout back to their defaults. This can't be undone.
             </>
           }

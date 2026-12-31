@@ -1,4 +1,5 @@
 import type { ChromeOverride } from '../theme/chrome';
+import { REGULAR_WEIGHT } from '../theme/fontWeight';
 import type { ThemeMode } from '../theme/mode';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
 import { getVsCodeHost } from '../vscode/host';
@@ -14,6 +15,10 @@ export interface PersistedTheme {
   themeName: string;
   assignments: Partial<Record<ThemeMode, Array<[string, string]>>>;
   chrome: Partial<Record<ThemeMode, ChromeOverride>>;
+  /** The contrast sliders per mode; `assignments` and `chrome` hold the colors before it. Optional, like pairedIconTheme — absent in older sessions. */
+  contrast?: Partial<Record<ThemeMode, { amount: number; background?: number; lockedText?: string }>>;
+  /** Optional, like pairedIconTheme — absent in older sessions. */
+  fontWeight?: number;
   /** Optional — absent in sessions saved before pairing existed, and `isValid` doesn't require it, so those restore fine with no pairing. */
   pairedIconTheme?: PairedIconTheme | null;
   /** Which theme each mode was picked from. Optional, like pairedIconTheme — absent in older sessions. */
@@ -113,6 +118,8 @@ export function hasMeaningfulContent(state: PersistedTheme): boolean {
   return (
     darkEntries.length > 0 ||
     lightEntries.length > 0 ||
-    Boolean(darkChrome.background || darkChrome.foreground || lightChrome.background || lightChrome.foreground)
+    Boolean(darkChrome.background || darkChrome.foreground || lightChrome.background || lightChrome.foreground) ||
+    Boolean(state.contrast?.dark?.background || state.contrast?.light?.background) ||
+    (state.fontWeight ?? REGULAR_WEIGHT) !== REGULAR_WEIGHT
   );
 }

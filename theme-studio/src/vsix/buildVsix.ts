@@ -1,6 +1,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { buildVSCodeTheme } from '../theme/themeBuilder';
 import type { ChromeOverride } from '../theme/chrome';
+import { REGULAR_WEIGHT } from '../theme/fontWeight';
 import type { ThemeMode } from '../theme/mode';
 import type { PairedIconTheme } from '../marketplace/searchMarketplace';
 
@@ -169,6 +170,7 @@ function assembleVsix(
   iconBytes: Uint8Array | null,
   pairedIconTheme?: PairedIconTheme | null,
   directInstall?: DirectInstallOptions,
+  fontWeight = REGULAR_WEIGHT,
 ): Blob {
   if (variants.length === 0) throw new Error('buildVsixBlob requires at least one theme variant.');
   const slug = (directInstall ? directInstallSlug : buildExportSlug)(themeName, pairedIconTheme);
@@ -186,6 +188,24 @@ function assembleVsix(
   // for "installing this also installs that", independently versioned and
   // attributed. See searchMarketplace.ts's PairedIconTheme doc comment.
   const iconThemeId = pairedIconTheme ? `${pairedIconTheme.publisherName}.${pairedIconTheme.extensionName}` : null;
+
+  const configurationDefaults = {
+    // Makes a pair follow the OS's dark/light setting as soon as it's
+    // installed. These are only defaults, so anything the user has set
+    // themselves wins, and uninstalling removes them. Never added for a
+    // single theme: VS Code would swap in its own built-in theme whenever
+    // the OS was in the other mode.
+    ...(multiple
+      ? {
+          'window.autoDetectColorScheme': true,
+          'workbench.preferredDarkColorTheme': themeIdFor('dark'),
+          'workbench.preferredLightColorTheme': themeIdFor('light'),
+        }
+      : {}),
+    // A theme file can't set letter thickness, but the package around it can
+    // set a default for it.
+    ...(fontWeight === REGULAR_WEIGHT ? {} : { 'editor.fontWeight': String(fontWeight) }),
+  };
 
   const packageJson = {
     name: slug,
@@ -209,20 +229,7 @@ function assembleVsix(
         uiTheme: variant.mode === 'dark' ? 'vs-dark' : 'vs',
         path: `./themes/${variant.mode}.json`,
       })),
-      // Makes a pair follow the OS's dark/light setting as soon as it's
-      // installed. These are only defaults, so anything the user has set
-      // themselves wins, and uninstalling removes them. Never added for a
-      // single theme: VS Code would swap in its own built-in theme whenever
-      // the OS was in the other mode.
-      ...(multiple
-        ? {
-            configurationDefaults: {
-              'window.autoDetectColorScheme': true,
-              'workbench.preferredDarkColorTheme': themeIdFor('dark'),
-              'workbench.preferredLightColorTheme': themeIdFor('light'),
-            },
-          }
-        : {}),
+      ...(Object.keys(configurationDefaults).length > 0 ? { configurationDefaults } : {}),
     },
   };
 
@@ -238,7 +245,7 @@ A custom VS Code color theme${multiple ? ` shipping both **${modeList}** variant
 ## What's included
 
 ${variants.map((v) => `- **${labelFor(v)}** — ${v.mode} UI theme (\`themes/${v.mode}.json\`)`).join('\n')}
-${multiple ? "\n## Dark and light switching\n\nVS Code switches between the two with your system's dark/light mode. To stay on one theme instead, turn off the `window.autoDetectColorScheme` setting.\n" : ''}${pairedIconTheme ? `\n## Pairs with\n\nInstalling this extension also installs [${pairedIconTheme.displayName}](https://marketplace.visualstudio.com/items?itemName=${iconThemeId}) — the icon theme it was previewed with in Theme Studio.\n` : ''}
+${multiple ? "\n## Dark and light switching\n\nVS Code switches between the two with your system's dark/light mode. To stay on one theme instead, turn off the `window.autoDetectColorScheme` setting.\n" : ''}${fontWeight === REGULAR_WEIGHT ? '' : `\n## Letter thickness\n\nWhile this extension is enabled, code uses font weight ${fontWeight}, even with another theme selected. Your own \`editor.fontWeight\` setting always wins. How it looks depends on which thicknesses your font has.\n`}${pairedIconTheme ? `\n## Pairs with\n\nInstalling this extension also installs [${pairedIconTheme.displayName}](https://marketplace.visualstudio.com/items?itemName=${iconThemeId}) — the icon theme it was previewed with in Theme Studio.\n` : ''}
 ## Changing colors
 
 Open \`${themeName}\` in [Theme Studio](${HOMEPAGE}) to keep adjusting it, then re-export to update this extension.
@@ -333,8 +340,9 @@ export function buildVsixBlobSync(
   variants: ThemeVariant[],
   pairedIconTheme?: PairedIconTheme | null,
   directInstall?: DirectInstallOptions,
+  fontWeight?: number,
 ): Blob {
-  return assembleVsix(themeName, variants, iconBytesResolved, pairedIconTheme, directInstall);
+  return assembleVsix(themeName, variants, iconBytesResolved, pairedIconTheme, directInstall, fontWeight);
 }
 
 // Set for the duration of the download click below (through its deferred

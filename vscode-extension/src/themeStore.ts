@@ -6,12 +6,15 @@ import {
   currentThemeId,
   describeSelection,
   followsSystem,
+  fontWeightInUse,
   MODE_LABEL,
   restoreSelection,
   selectedThemeIds,
   type SelectionSnapshot,
   selectThemes,
+  setFontWeight,
   snapshotSelection,
+  type AppliedFontWeight,
 } from './themeSelection';
 
 const MODES: HostThemeMode[] = ['dark', 'light'];
@@ -28,6 +31,8 @@ interface HistoryEntry {
   files: Partial<Record<HostThemeMode, string>>;
   before: SelectionSnapshot;
   after: SelectionSnapshot;
+  /** The letter thickness an even earlier apply had set. */
+  fontWeight?: AppliedFontWeight;
 }
 
 const { fs } = vscode.workspace;
@@ -112,11 +117,13 @@ export class ThemeStore implements vscode.Disposable {
         if (content) themeFiles[mode] = new TextDecoder().decode(content);
       }
       const ids = selectedThemeIds();
+      const font = await this.readFontWeight();
       return {
         canUndo: (await this.readHistory()).length > 0,
         themeFiles,
         selected: MODES.filter((mode) => ids[mode] === THEME_IDS[mode]),
         followsSystem: followsSystem(),
+        fontWeight: fontWeightInUse(font) ? Number(font.value) : null,
       };
     });
   }
@@ -128,12 +135,13 @@ export class ThemeStore implements vscode.Disposable {
     return result;
   }
 
-  private async applyNow({ activeMode, themes }: ApplyThemeRequest): Promise<string> {
+  private async applyNow({ activeMode, themes, fontWeight }: ApplyThemeRequest): Promise<string> {
     const modes = MODES.filter((mode) => themes.some((t) => t.mode === mode));
     if (modes.length === 0) throw new Error('There are no colors to apply yet.');
 
     await fs.createDirectory(this.context.globalStorageUri);
     const before = snapshotSelection();
+    const fontBefore = await this.readFontWeight();
     const files: HistoryEntry['files'] = {};
     let colorsChanged = false;
     let shown: HostThemeMode;
@@ -146,12 +154,15 @@ export class ThemeStore implements vscode.Disposable {
         await this.writeTheme(mode, next);
       }
       shown = await selectThemes(Object.fromEntries(modes.map((mode) => [mode, THEME_IDS[mode]])), activeMode);
+      await this.writeFontWeight(await setFontWeight(fontWeight, fontBefore));
     } finally {
       // Also after a failure partway through, so what did change can be undone.
       // Applying the same thing twice leaves nothing to go back to.
       const after = snapshotSelection();
       if (colorsChanged || JSON.stringify(before) !== JSON.stringify(after)) {
-        await this.writeHistory([...(await this.readHistory()), { files, before, after }]);
+        await this.writeHistory([...(await this.readHistory()), { files, before, after, fontWeight: fontBefore }]);
+      } else {
+        this.stateChanged.fire();
       }
     }
     const what = modes.map((mode) => `TintCode ${MODE_LABEL[mode]}`).join(' and ');
@@ -172,6 +183,7 @@ export class ThemeStore implements vscode.Disposable {
       if (previous !== undefined) await this.writeTheme(mode, previous);
     }
     await restoreSelection(last.before, last.after);
+    await this.writeFontWeight(last.fontWeight);
     await this.writeHistory(history);
 
     if (!wasShowing) return "Undid the last apply. You're using a different theme right now, so that one stays.";
@@ -264,6 +276,26 @@ export class ThemeStore implements vscode.Disposable {
     // The walkthrough's "Apply" step completes on this.
     void vscode.commands.executeCommand('setContext', 'tintcode.canUndo', history.length > 0);
     this.stateChanged.fire();
+  }
+
+  // On disk for the same reason as the history: every window shares it.
+  private async readFontWeight(): Promise<AppliedFontWeight | undefined> {
+    const bytes = await readIfExists(this.fontWeightUri());
+    if (!bytes) return undefined;
+    try {
+      const applied = JSON.parse(new TextDecoder().decode(bytes)) as AppliedFontWeight | null;
+      return typeof applied?.value === 'string' ? applied : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async writeFontWeight(applied: AppliedFontWeight | undefined): Promise<void> {
+    await fs.writeFile(this.fontWeightUri(), new TextEncoder().encode(JSON.stringify(applied ?? null)));
+  }
+
+  private fontWeightUri(): vscode.Uri {
+    return vscode.Uri.joinPath(this.context.globalStorageUri, 'font-weight.json');
   }
 
   private historyUri(): vscode.Uri {

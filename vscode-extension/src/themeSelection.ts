@@ -16,16 +16,58 @@ export function currentMode(): HostThemeMode {
   return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight ? 'light' : 'dark';
 }
 
-const THEME_SETTINGS = ['workbench.colorTheme', PREFERRED_SETTING.dark, PREFERRED_SETTING.light];
+const FONT_WEIGHT = 'editor.fontWeight';
+// Every setting an apply can change.
+const APPLIED_SETTINGS = ['workbench.colorTheme', PREFERRED_SETTING.dark, PREFERRED_SETTING.light, FONT_WEIGHT];
 
-/** The user's own values for the settings that pick a theme. Missing means not set there. */
-export type SelectionSnapshot = Record<string, { user?: string; workspace?: string }>;
+type SettingValue = string | number;
+
+/** The user's own values for the settings an apply can change. Missing means not set there. */
+export type SelectionSnapshot = Record<string, { user?: SettingValue; workspace?: SettingValue }>;
+
+/** The letter thickness an apply set, and what to put back when it's no longer wanted. */
+export interface AppliedFontWeight {
+  value: string;
+  previous?: SettingValue;
+  inWorkspace: boolean;
+}
+
+function ownFontWeight(inWorkspace: boolean): SettingValue | undefined {
+  const setting = vscode.workspace.getConfiguration().inspect<SettingValue>(FONT_WEIGHT);
+  return inWorkspace ? setting?.workspaceValue : setting?.globalValue;
+}
+
+/** Whether the setting still has the value an apply gave it, rather than one the user has chosen since. */
+export function fontWeightInUse(applied: AppliedFontWeight | undefined): applied is AppliedFontWeight {
+  return applied !== undefined && ownFontWeight(applied.inWorkspace) === applied.value;
+}
+
+/** Sets the letter thickness, or with null takes back the one in `applied`. Returns what to remember for next time. */
+export async function setFontWeight(
+  weight: number | null,
+  applied: AppliedFontWeight | undefined,
+): Promise<AppliedFontWeight | undefined> {
+  const targetFor = (inWorkspace: boolean) =>
+    inWorkspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+  const inUse = fontWeightInUse(applied);
+  const config = vscode.workspace.getConfiguration();
+  if (weight === null) {
+    if (inUse) await config.update(FONT_WEIGHT, applied.previous, targetFor(applied.inWorkspace));
+    return undefined;
+  }
+  const value = String(weight);
+  // As in `updateSetting`: a workspace value would hide a user-level one.
+  const inWorkspace = ownFontWeight(true) !== undefined;
+  const previous = inUse && applied.inWorkspace === inWorkspace ? applied.previous : ownFontWeight(inWorkspace);
+  if (ownFontWeight(inWorkspace) !== value) await config.update(FONT_WEIGHT, value, targetFor(inWorkspace));
+  return { value, previous, inWorkspace };
+}
 
 export function snapshotSelection(): SelectionSnapshot {
   const config = vscode.workspace.getConfiguration();
   return Object.fromEntries(
-    THEME_SETTINGS.map((key) => {
-      const setting = config.inspect<string>(key);
+    APPLIED_SETTINGS.map((key) => {
+      const setting = config.inspect<SettingValue>(key);
       return [key, { user: setting?.globalValue, workspace: setting?.workspaceValue }];
     }),
   );
@@ -35,7 +77,7 @@ export function snapshotSelection(): SelectionSnapshot {
 export async function restoreSelection(before: SelectionSnapshot, after: SelectionSnapshot): Promise<void> {
   const current = snapshotSelection();
   const config = vscode.workspace.getConfiguration();
-  for (const key of THEME_SETTINGS) {
+  for (const key of APPLIED_SETTINGS) {
     for (const [scope, target] of [
       ['user', vscode.ConfigurationTarget.Global],
       ['workspace', vscode.ConfigurationTarget.Workspace],
@@ -62,9 +104,9 @@ export function selectedThemeIds(): Partial<Record<HostThemeMode, string>> {
   return { dark: config.get<string>(PREFERRED_SETTING.dark), light: config.get<string>(PREFERRED_SETTING.light) };
 }
 
-/** Whether a settings change can affect which theme is selected. */
+/** Whether a settings change can affect which theme is selected, or the letter thickness. */
 export function affectsSelection(event: vscode.ConfigurationChangeEvent): boolean {
-  return [...THEME_SETTINGS, 'window.autoDetectColorScheme'].some((key) => event.affectsConfiguration(key));
+  return [...APPLIED_SETTINGS, 'window.autoDetectColorScheme'].some((key) => event.affectsConfiguration(key));
 }
 
 /** The id of the theme VS Code is showing. */

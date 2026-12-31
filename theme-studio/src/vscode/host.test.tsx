@@ -21,7 +21,7 @@ const SESSION: PersistedTheme = {
   chrome: { dark: { background: '#101010' }, light: {} },
 }
 
-const HOST: HostState = { canUndo: false, themeFiles: {}, selected: [], followsSystem: false }
+const HOST: HostState = { canUndo: false, themeFiles: {}, selected: [], followsSystem: false, fontWeight: null }
 
 type Answer = { ok: true; result: unknown } | { ok: false; error: string }
 
@@ -140,6 +140,19 @@ describe('the studio inside VS Code', () => {
     fromVsCode({ type: 'run-apply' })
     expect(find('apply-theme')).toBeDefined()
     expect(await screen.findByText('apply-theme done')).toBeTruthy()
+  })
+
+  it('sends the letter thickness, and nothing for regular', async () => {
+    render(<App />)
+    const slider = screen.getByRole('slider', { name: 'Letter thickness' })
+    fireEvent.change(slider, { target: { value: '600' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Apply to VS Code' }))
+    expect(find('apply-theme')?.fontWeight).toBe(600)
+
+    sent = []
+    fireEvent.change(slider, { target: { value: '400' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Apply to VS Code' }))
+    expect(find('apply-theme')?.fontWeight).toBeNull()
   })
 
   it('explains the shortcut when there is nothing to apply', async () => {

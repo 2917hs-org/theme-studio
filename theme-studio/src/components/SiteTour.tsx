@@ -66,6 +66,11 @@ const STEPS: TourStep[] = [
     body: "The code snippet's own background — separate from your OS/browser theme. Pick a dark or light color and the rest follows automatically.",
   },
   {
+    targetId: 'tour-adjust',
+    title: 'Fine-tune the whole theme',
+    body: 'Make the background or the code colors softer or sharper, and the letters thinner or bolder. The numbers under the sliders show how readable it is. Each one can be reset.',
+  },
+  {
     targetId: 'tour-export',
     title: 'Export a real theme',
     body: "When you're happy, export it — an installable VS Code .vsix with your dark theme, light theme, or both, or a single-file theme for Windows Terminal, iTerm2, or Zed. Pick a format from the dropdown.",
@@ -96,6 +101,7 @@ export function SiteTour({ onDone }: SiteTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [popoverHeight, setPopoverHeight] = useState(POPOVER_EST_HEIGHT);
   const popoverRef = useRef<HTMLDivElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -178,7 +184,13 @@ export function SiteTour({ onDone }: SiteTourProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dontShowAgain, stepIndex]);
 
-  const popoverStyle = rect ? placePopover(rect) : undefined;
+  // Steps differ in length, so go by the card's real height: a guess that's
+  // too small leaves Next below the bottom of a short window.
+  useLayoutEffect(() => {
+    setPopoverHeight(popoverRef.current?.offsetHeight || POPOVER_EST_HEIGHT);
+  }, [stepIndex, rect]);
+
+  const popoverStyle = rect ? placePopover(rect, popoverHeight) : undefined;
 
   return (
     <div className="tour-overlay">
@@ -243,16 +255,16 @@ export function SiteTour({ onDone }: SiteTourProps) {
   );
 }
 
-function placePopover(rect: DOMRect): { position: 'fixed'; top: number; left: number; width: number } {
+function placePopover(rect: DOMRect, height: number): { position: 'fixed'; top: number; left: number; width: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
   let top = rect.bottom + SPOTLIGHT_PADDING + 8;
-  if (top + POPOVER_EST_HEIGHT > vh - VIEWPORT_MARGIN) {
+  if (top + height > vh - VIEWPORT_MARGIN) {
     // Not enough room below — try above instead.
-    top = rect.top - SPOTLIGHT_PADDING - 8 - POPOVER_EST_HEIGHT;
+    top = rect.top - SPOTLIGHT_PADDING - 8 - height;
   }
-  top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - POPOVER_EST_HEIGHT - VIEWPORT_MARGIN));
+  top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - height - VIEWPORT_MARGIN));
 
   let left = rect.left;
   left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - POPOVER_WIDTH - VIEWPORT_MARGIN));
